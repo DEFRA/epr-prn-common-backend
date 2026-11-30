@@ -22,6 +22,7 @@ namespace EPR.PRN.Backend.Obligation.Services
         public async Task<List<ObligationCalculationRecord>> GetCalculationRecords(Guid submitterId, int year)
         {
             var records = await obligationCalculationRepository.GetCalculationRecords(submitterId, year);
+            // Material and submitter type are required foreign keys, loaded by the repository.
             return records.Select(x => new ObligationCalculationRecord
             {
                 SubmitterId = x.SubmitterId,

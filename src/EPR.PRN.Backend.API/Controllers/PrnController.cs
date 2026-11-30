@@ -187,8 +187,21 @@ public class PrnController(
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetCalculationRecords([FromRoute] Guid submitterId, [FromRoute] int year)
     {
+        logger.LogInformation(
+            "{Logprefix}: PrnController - GetCalculationRecords: SubmitterId: {SubmitterId}, Year: {Year}",
+            logPrefix,
+            submitterId,
+            year
+        );
+
         if (submitterId == Guid.Empty || year < _config.StartYear || year > _config.EndYear)
         {
+            logger.LogWarning(
+                "{Logprefix}: PrnController - GetCalculationRecords: Invalid submitter ID or year: {SubmitterId}, {Year}",
+                logPrefix,
+                submitterId,
+                year
+            );
             return BadRequest("A valid submitter ID and year are required.");
         }
 
