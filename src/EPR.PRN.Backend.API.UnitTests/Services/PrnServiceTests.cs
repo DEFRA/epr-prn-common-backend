@@ -9,6 +9,7 @@ using EPR.PRN.Backend.API.Models;
 using EPR.PRN.Backend.API.Profiles;
 using EPR.PRN.Backend.API.Repositories.Interfaces;
 using EPR.PRN.Backend.API.Services;
+using EPR.PRN.Backend.API.UnitTests.Helpers;
 using EPR.PRN.Backend.Data.DataModels;
 using EprPrnIntegration.Common.Models.Rpd;
 using AwesomeAssertions;
@@ -39,11 +40,6 @@ public class PrnServiceTests
     }
 
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 12, 15, 0, 0, 0, TimeSpan.Zero);
-    }
-
     [TestInitialize]
     public void Init()
     {
@@ -57,7 +53,7 @@ public class PrnServiceTests
             _mockRepository.Object,
             _mockLogger.Object,
             _configurationMock.Object,
-            new FixedTimeProvider()
+            new FixedTimeProvider(new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero))
         );
     }
 

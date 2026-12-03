@@ -4,6 +4,7 @@ using EPR.PRN.Backend.API.Common.Dto;
 using EPR.PRN.Backend.API.Common.Enums;
 using EPR.PRN.Backend.API.Dto;
 using EPR.PRN.Backend.API.Repositories;
+using EPR.PRN.Backend.API.UnitTests.Helpers;
 using EPR.PRN.Backend.Data;
 using EPR.PRN.Backend.Data.DataModels;
 using EPR.PRN.Backend.Data.Repositories;
@@ -713,11 +714,6 @@ public class RepositoryTestsInMemory
         eprn.TonnageValue = obligationYear + (decemberWaste ? 1 : 0);
 
         return eprn;
-    }
-
-    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
     }
 
     private static Eprn CreateEprn(

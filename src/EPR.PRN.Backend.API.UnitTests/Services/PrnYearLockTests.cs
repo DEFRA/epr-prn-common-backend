@@ -6,6 +6,7 @@ using EPR.PRN.Backend.API.Common.Enums;
 using EPR.PRN.Backend.API.Models;
 using EPR.PRN.Backend.API.Repositories.Interfaces;
 using EPR.PRN.Backend.API.Services;
+using EPR.PRN.Backend.API.UnitTests.Helpers;
 using EPR.PRN.Backend.Data.DataModels;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -16,11 +17,6 @@ namespace EPR.PRN.Backend.API.UnitTests.Services;
 [TestClass]
 public class PrnYearLockTests
 {
-    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
-
     [TestMethod]
     [DataRow("2027-01-31T23:59:59Z", false, "2026", EprnStatus.ACCEPTED, true)]
     [DataRow("2027-02-01T00:00:00Z", false, "2026", EprnStatus.ACCEPTED, false)]
@@ -39,7 +35,7 @@ public class PrnYearLockTests
         prn.PrnStatusId = (int)EprnStatus.AWAITINGACCEPTANCE;
         var repository = new Mock<IRepository>();
         repository.Setup(x => x.GetAllPrnByOrganisationId(org)).ReturnsAsync([prn]);
-        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTime(DateTimeOffset.Parse(time)));
+        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTimeProvider(DateTimeOffset.Parse(time)));
         var update = new PrnUpdateStatusDto { PrnId = prn.ExternalId, Status = status, ObligationYear = target };
 
         var act = () => service.UpdateStatus(org, Guid.NewGuid(), [update]);
@@ -58,7 +54,7 @@ public class PrnYearLockTests
         prn.PrnStatusId = (int)EprnStatus.ACCEPTED;
         var repository = new Mock<IRepository>();
         repository.Setup(x => x.GetAllPrnByOrganisationId(org)).ReturnsAsync([prn]);
-        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTime(DateTimeOffset.Parse("2027-02-01T00:00:00Z")));
+        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTimeProvider(DateTimeOffset.Parse("2027-02-01T00:00:00Z")));
         var act = () => service.UpdateStatus(org, Guid.NewGuid(), [new() { PrnId = prn.ExternalId, Status = EprnStatus.ACCEPTED, ObligationYear = "2027" }]);
         await act.Should().ThrowAsync<PrnYearValidationException>();
         prn.ObligationYear.Should().Be("2026");
@@ -75,7 +71,7 @@ public class PrnYearLockTests
         prn.PrnStatusId = (int)EprnStatus.REJECTED;
         var repository = new Mock<IRepository>();
         repository.Setup(x => x.GetAllPrnByOrganisationId(org)).ReturnsAsync([prn]);
-        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTime(DateTimeOffset.Parse("2027-02-01T00:00:00Z")));
+        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTimeProvider(DateTimeOffset.Parse("2027-02-01T00:00:00Z")));
         var act = () => service.UpdateStatus(org, Guid.NewGuid(), [new() { PrnId = prn.ExternalId, Status = EprnStatus.ACCEPTED, ExpectedStatus = EprnStatus.AWAITINGACCEPTANCE }]);
         await act.Should().ThrowAsync<EPR.PRN.Backend.API.Helpers.ConflictException>();
     }
@@ -89,7 +85,7 @@ public class PrnYearLockTests
         prn.PrnStatusId = (int)EprnStatus.ACCEPTED;
         var repository = new Mock<IRepository>();
         repository.Setup(x => x.GetAllPrnByOrganisationId(org)).ReturnsAsync([prn]);
-        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTime(DateTimeOffset.Parse("2027-02-01T00:00:00Z")));
+        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTimeProvider(DateTimeOffset.Parse("2027-02-01T00:00:00Z")));
         await service.UpdateStatus(org, Guid.NewGuid(), [new() { PrnId = prn.ExternalId, Status = EprnStatus.ACCEPTED, ObligationYear = "2026" }]);
         repository.Verify(x => x.AddPrnStatusHistory(It.IsAny<PrnStatusHistory>()), Times.Never);
     }
@@ -107,7 +103,7 @@ public class PrnYearLockTests
         first.PrnStatusId = second.PrnStatusId = (int)EprnStatus.AWAITINGACCEPTANCE;
         var repository = new Mock<IRepository>();
         repository.Setup(x => x.GetAllPrnByOrganisationId(org)).ReturnsAsync([first, second]);
-        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTime(DateTimeOffset.Parse("2027-02-01T00:00:00Z")));
+        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTimeProvider(DateTimeOffset.Parse("2027-02-01T00:00:00Z")));
         var act = () => service.UpdateStatus(org, Guid.NewGuid(), [
             new() { PrnId = first.ExternalId, Status = EprnStatus.ACCEPTED },
             new() { PrnId = second.ExternalId, Status = EprnStatus.ACCEPTED }
