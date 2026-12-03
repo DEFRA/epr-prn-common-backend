@@ -141,16 +141,17 @@ public class PrnService(
             JsonConvert.SerializeObject(prns)
         );
 
+        var prnsById = prns.ToDictionary(prn => prn.ExternalId);
         var nonExistingPrns = prnUpdates
             .Select(x => x.PrnId)
-            .Except(prns.Select(x => x.ExternalId));
+            .Where(id => !prnsById.ContainsKey(id))
+            .ToList();
         logger.LogInformation(
             "{Logprefix}: PrnService - UpdateStatus: Filter non Existing Prns from Prns to update. {NonExistingPrns}",
             logPrefix,
             nonExistingPrns
         );
 
-        //makes sure all the prns exsits in system
         if (nonExistingPrns.Any())
         {
             logger.LogError(
@@ -162,33 +163,35 @@ public class PrnService(
             );
         }
 
+        var updates = prnUpdates
+            .Select(update => (Update: update, Prn: prnsById[update.PrnId]))
+            .ToList();
+
         // Validate the whole batch before sending any status updates to the database.
-        foreach (var prnUpdate in prnUpdates)
+        foreach (var (update, prn) in updates)
         {
-            var prn = prns.Find(x => x.ExternalId == prnUpdate.PrnId)!;
-            ValidateStatusUpdate(prn, prnUpdate, requestTime);
+            ValidateStatusUpdate(prn, update, requestTime);
         }
 
-        foreach (var prnUpdate in prnUpdates)
+        foreach (var (update, prn) in updates)
         {
-            var prn = prns.Find(x => x.ExternalId == prnUpdate.PrnId);
-
-            if (prnUpdate.Status is EprnStatus.ACCEPTED or EprnStatus.REJECTED
-                && prn!.PrnStatusId == (int)prnUpdate.Status
-                && (string.IsNullOrEmpty(prnUpdate.ObligationYear) || prnUpdate.ObligationYear == prn.ObligationYear))
+            if (update.Status is EprnStatus.ACCEPTED or EprnStatus.REJECTED
+                && prn.PrnStatusId == (int)update.Status
+                && (string.IsNullOrEmpty(update.ObligationYear) || update.ObligationYear == prn.ObligationYear))
             {
                 continue;
             }
 
-            if (prnUpdate.ExpectedStatus is { } expectedStatus)
+            if (update.ExpectedStatus is { } expectedStatus)
             {
-                await UpdatePrnIfCurrent(userId, prnUpdate, prn!, expectedStatus);
+                await UpdatePrnIfCurrent(userId, update, prn, expectedStatus);
             }
             else
             {
-                UpdatePrn(userId, prnUpdate, prn!);
+                UpdatePrn(userId, update, prn);
             }
         }
+
         await repository.SaveTransaction(transaction);
     }
 
