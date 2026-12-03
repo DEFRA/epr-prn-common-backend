@@ -170,7 +170,7 @@ public class PrnService(
         // Validate the whole batch before sending any status updates to the database.
         foreach (var (update, prn) in updates)
         {
-            ValidateStatusUpdate(prn, update, requestTime);
+            ValidateStatusUpdate(update, prn, requestTime);
         }
 
         foreach (var (update, prn) in updates)
@@ -195,7 +195,7 @@ public class PrnService(
         await repository.SaveTransaction(transaction);
     }
 
-    private static void ValidateStatusUpdate(Eprn prn, PrnUpdateStatusDto update, DateTimeOffset now)
+    private static void ValidateStatusUpdate(PrnUpdateStatusDto update, Eprn prn, DateTimeOffset now)
     {
         if (update.ExpectedStatus is { } expected && prn.PrnStatusId != (int)expected)
         {
