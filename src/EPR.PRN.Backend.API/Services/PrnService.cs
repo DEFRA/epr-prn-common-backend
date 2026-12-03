@@ -214,6 +214,16 @@ public class PrnService(
 
     private static void ValidateYear(Eprn prn, PrnUpdateStatusDto update, DateTimeOffset now)
     {
+        if (update.Status == EprnStatus.AWAITINGACCEPTANCE
+            && prn.PrnStatusId != (int)EprnStatus.AWAITINGACCEPTANCE)
+        {
+            if (!int.TryParse(prn.ObligationYear, NumberStyles.None, CultureInfo.InvariantCulture, out var existingYear)
+                || existingYear < AcceptanceYearRule.ComplianceYear(now))
+            {
+                throw new PrnYearValidationException("The PRN belongs to a locked or invalid obligation year.");
+            }
+        }
+
         if (update.Status is not (EprnStatus.ACCEPTED or EprnStatus.REJECTED))
         {
             return;
