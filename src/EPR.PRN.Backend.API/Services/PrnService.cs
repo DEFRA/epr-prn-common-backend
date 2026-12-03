@@ -162,16 +162,11 @@ public class PrnService(
             );
         }
 
+        // Validate the whole batch before sending any status updates to the database.
         foreach (var prnUpdate in prnUpdates)
         {
             var prn = prns.Find(x => x.ExternalId == prnUpdate.PrnId)!;
-            if (prnUpdate.ExpectedStatus is { } expected && prn.PrnStatusId != (int)expected)
-                throw new ConflictException($"{prnUpdate.PrnId} is no longer {expected} and cannot be updated. Please refresh and try again");
-            if (prnUpdate.ExpectedStatus is null
-                && prn.PrnStatusId != (int)EprnStatus.AWAITINGACCEPTANCE
-                && prn.PrnStatusId != (int)prnUpdate.Status)
-                throw new ConflictException($"{prnUpdate.PrnId} cannot be accepted or rejected please refresh and try again");
-            ValidateYear(prn, prnUpdate, requestTime);
+            ValidateStatusUpdate(prn, prnUpdate, requestTime);
         }
 
         foreach (var prnUpdate in prnUpdates)
@@ -180,56 +175,76 @@ public class PrnService(
 
             if (prnUpdate.Status is EprnStatus.ACCEPTED or EprnStatus.REJECTED
                 && prn!.PrnStatusId == (int)prnUpdate.Status
-                && (string.IsNullOrEmpty(prnUpdate.ObligationYear) || prnUpdate.ObligationYear == prn.ObligationYear)
-                && (prnUpdate.ExpectedStatus is null || (int)prnUpdate.ExpectedStatus == prn.PrnStatusId))
+                && (string.IsNullOrEmpty(prnUpdate.ObligationYear) || prnUpdate.ObligationYear == prn.ObligationYear))
+            {
                 continue;
+            }
 
             if (prnUpdate.ExpectedStatus is { } expectedStatus)
             {
                 await UpdatePrnIfCurrent(userId, prnUpdate, prn!, expectedStatus);
             }
-            else if (
-                prn!.PrnStatusId == (int)EprnStatus.AWAITINGACCEPTANCE
-                || prn!.PrnStatusId == (int)prnUpdate.Status
-            )
-            {
-                UpdatePrn(userId, prnUpdate, prn);
-            }
             else
             {
-                logger.LogError(
-                    "{Logprefix}: PrnService - UpdateStatus: Conflict with {Prn}, cannot be accepted or rejected please refresh and try again",
-                    logPrefix,
-                    prnUpdate.PrnId
-                );
-                throw new ConflictException(
-                    $"{prnUpdate.PrnId} cannot be accepted or rejected please refresh and try again"
-                );
+                UpdatePrn(userId, prnUpdate, prn!);
             }
         }
         await repository.SaveTransaction(transaction);
     }
 
+    private static void ValidateStatusUpdate(Eprn prn, PrnUpdateStatusDto update, DateTimeOffset now)
+    {
+        if (update.ExpectedStatus is { } expected && prn.PrnStatusId != (int)expected)
+        {
+            throw new ConflictException($"{update.PrnId} is no longer {expected} and cannot be updated. Please refresh and try again");
+        }
+
+        if (update.ExpectedStatus is null
+            && prn.PrnStatusId != (int)EprnStatus.AWAITINGACCEPTANCE
+            && prn.PrnStatusId != (int)update.Status)
+        {
+            throw new ConflictException($"{update.PrnId} cannot be accepted or rejected please refresh and try again");
+        }
+
+        ValidateYear(prn, update, now);
+    }
+
     private static void ValidateYear(Eprn prn, PrnUpdateStatusDto update, DateTimeOffset now)
     {
-        if (update.Status is not (EprnStatus.ACCEPTED or EprnStatus.REJECTED)) return;
+        if (update.Status is not (EprnStatus.ACCEPTED or EprnStatus.REJECTED))
+        {
+            return;
+        }
+
         if (prn.PrnStatusId == (int)update.Status
-            && (string.IsNullOrEmpty(update.ObligationYear) || update.ObligationYear == prn.ObligationYear)) return;
+            && (string.IsNullOrEmpty(update.ObligationYear) || update.ObligationYear == prn.ObligationYear))
+        {
+            return;
+        }
 
         if (!int.TryParse(prn.ObligationYear, NumberStyles.None, CultureInfo.InvariantCulture, out var noteYear))
+        {
             throw new PrnYearValidationException("The PRN has an invalid obligation year.");
+        }
 
         if (prn.PrnStatusId != (int)EprnStatus.AWAITINGACCEPTANCE
             && noteYear < AcceptanceYearRule.ComplianceYear(now))
+        {
             throw new PrnYearValidationException("The PRN belongs to a locked obligation year.");
+        }
 
         var available = AcceptanceYearRule.AvailableYears(noteYear, prn.DecemberWaste, now);
-        if (update.Status == EprnStatus.REJECTED && string.IsNullOrEmpty(update.ObligationYear) && available.Count > 0) return;
+        if (update.Status == EprnStatus.REJECTED && string.IsNullOrEmpty(update.ObligationYear) && available.Count > 0)
+        {
+            return;
+        }
 
         var target = string.IsNullOrEmpty(update.ObligationYear) ? prn.ObligationYear : update.ObligationYear;
         if (!int.TryParse(target, NumberStyles.None, CultureInfo.InvariantCulture, out var year)
             || target != year.ToString(CultureInfo.InvariantCulture) || !available.Contains(year))
+        {
             throw new PrnYearValidationException("The PRN cannot be accepted or rejected for the requested obligation year.");
+        }
     }
 
     /// <summary>
