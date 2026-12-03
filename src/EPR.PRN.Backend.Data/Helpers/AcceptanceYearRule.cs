@@ -51,6 +51,7 @@ public static class AcceptanceYearRule
             return [thisComplianceYear];
         }
 
+        // Both window boundaries fall in GMT, so UK midnight is also UTC midnight.
         var windowStart = new DateTimeOffset(obligationYear, 12, 1, 0, 0, 0, TimeSpan.Zero);
         var windowEnd = new DateTimeOffset(obligationYear + 1, 2, 1, 0, 0, 0, TimeSpan.Zero);
 
