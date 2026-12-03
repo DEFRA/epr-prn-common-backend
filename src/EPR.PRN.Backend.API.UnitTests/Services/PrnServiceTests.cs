@@ -39,11 +39,6 @@ public class PrnServiceTests
     }
 
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 12, 15, 0, 0, 0, TimeSpan.Zero);
-    }
-
     [TestInitialize]
     public void Init()
     {
@@ -56,8 +51,7 @@ public class PrnServiceTests
         _systemUnderTest = new PrnService(
             _mockRepository.Object,
             _mockLogger.Object,
-            _configurationMock.Object,
-            new FixedTimeProvider()
+            _configurationMock.Object
         );
     }
 
@@ -120,7 +114,7 @@ public class PrnServiceTests
         _mockRepository.Setup(r => r.GetAllPrnByOrganisationId(orgId)).ReturnsAsync([]);
 
         await _systemUnderTest
-            .Invoking(x => x.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates))
+            .Invoking(x => x.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero)))
             .Should()
             .ThrowAsync<NotFoundException>();
     }
@@ -135,7 +129,7 @@ public class PrnServiceTests
         _mockRepository.Setup(r => r.GetAllPrnByOrganisationId(orgId)).ReturnsAsync(availablePrns);
 
         await _systemUnderTest
-            .Invoking(x => x.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates))
+            .Invoking(x => x.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero)))
             .Should()
             .ThrowAsync<NotFoundException>();
     }
@@ -156,7 +150,7 @@ public class PrnServiceTests
         _mockRepository.Setup(r => r.GetAllPrnByOrganisationId(orgId)).ReturnsAsync(availablePrns);
 
         await _systemUnderTest
-            .Invoking(x => x.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates))
+            .Invoking(x => x.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero)))
             .Should()
             .ThrowAsync<ConflictException>();
     }
@@ -179,7 +173,7 @@ public class PrnServiceTests
         _mockRepository.Setup(r => r.GetAllPrnByOrganisationId(orgId)).ReturnsAsync(availablePrns);
 
         await _systemUnderTest
-            .Invoking(x => x.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates))
+            .Invoking(x => x.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero)))
             .Should()
             .NotThrowAsync<ConflictException>();
     }
@@ -206,7 +200,7 @@ public class PrnServiceTests
         _mockRepository.Setup(r => r.GetAllPrnByOrganisationId(orgId)).ReturnsAsync(availablePrns);
 
         await _systemUnderTest
-            .Invoking(x => x.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates))
+            .Invoking(x => x.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero)))
             .Should()
             .ThrowAsync<ConflictException>();
     }
@@ -244,7 +238,7 @@ public class PrnServiceTests
             )
             .ReturnsAsync(1);
 
-        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates);
+        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
 
         _mockRepository.Verify(
             x => x.AddPrnStatusHistory(It.Is<PrnStatusHistory>(h => h.ObligationYear == "2026")),
@@ -301,7 +295,7 @@ public class PrnServiceTests
             .ReturnsAsync(0);
 
         await _systemUnderTest
-            .Invoking(x => x.UpdateStatus(orgId, userId, prnUpdates))
+            .Invoking(x => x.UpdateStatus(orgId, userId, prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero)))
             .Should()
             .ThrowAsync<ConflictException>();
 
@@ -330,7 +324,7 @@ public class PrnServiceTests
 
         _mockRepository.Setup(r => r.GetAllPrnByOrganisationId(orgId)).ReturnsAsync(availablePrns);
 
-        await _systemUnderTest.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates);
+        await _systemUnderTest.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
 
         _mockRepository.Verify(
             x =>
@@ -367,7 +361,7 @@ public class PrnServiceTests
 
         _mockRepository.Setup(r => r.GetAllPrnByOrganisationId(orgId)).ReturnsAsync(availablePrns);
 
-        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates);
+        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
 
         availablePrns.Should().AllSatisfy(x => x.PrnStatusId.Should().Be((int)EprnStatus.ACCEPTED));
         availablePrns.Should().AllSatisfy(x => x.LastUpdatedBy.Should().Be(userId));
@@ -798,7 +792,7 @@ public class PrnServiceTests
             .Callback<PrnStatusHistory>(h => capturedHistory = h);
 
         // Act
-        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates);
+        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
 
         // Assert
         availablePrns[0].ObligationYear.Should().Be("2027");
@@ -832,7 +826,7 @@ public class PrnServiceTests
             .Callback<PrnStatusHistory>(h => capturedHistory = h);
 
         // Act
-        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates);
+        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
 
         // Assert
         availablePrns[0].ObligationYear.Should().Be("2026");
@@ -866,7 +860,7 @@ public class PrnServiceTests
             .Callback<PrnStatusHistory>(h => capturedHistory = h);
 
         // Act
-        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates);
+        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
 
         // Assert
         availablePrns[0].ObligationYear.Should().Be("2026");
@@ -916,7 +910,7 @@ public class PrnServiceTests
             .Callback<PrnStatusHistory>(h => capturedHistories.Add(h));
 
         // Act
-        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates);
+        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
 
         // Assert
         availablePrns[0].ObligationYear.Should().Be("2027");
@@ -961,7 +955,7 @@ public class PrnServiceTests
             )
             .ReturnsAsync(1);
 
-        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates);
+        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
 
         _mockRepository.Verify(
             x => x.AddPrnStatusHistory(It.Is<PrnStatusHistory>(h => h.ObligationYear == null)),
@@ -1004,7 +998,7 @@ public class PrnServiceTests
             .Callback<int, EprnStatus, EprnStatus, Guid, DateTime, string>((_, _, _, _, date, _) => updateDate = date)
             .ReturnsAsync(1);
 
-        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates);
+        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
 
         updateDate.Should().NotBeNull();
         _mockRepository.Verify(
@@ -1053,7 +1047,7 @@ public class PrnServiceTests
             )
             .ReturnsAsync(0);
 
-        var act = () => _systemUnderTest.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates);
+        var act = () => _systemUnderTest.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
 
         await act.Should()
             .ThrowAsync<ConflictException>()
@@ -1102,7 +1096,7 @@ public class PrnServiceTests
             )
             .ReturnsAsync(1);
 
-        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates);
+        await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
 
         _mockRepository.Verify(
             x =>
@@ -1160,7 +1154,7 @@ public class PrnServiceTests
             .ReturnsAsync(0);
 
         await _systemUnderTest
-            .Invoking(x => x.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates))
+            .Invoking(x => x.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero)))
             .Should()
             .ThrowAsync<ConflictException>();
 

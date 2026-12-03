@@ -9,7 +9,7 @@ public interface IPrnService
 {
     Task<PrnDto?> GetPrnForOrganisationById(Guid orgId, Guid prnId);
     Task<List<PrnDto>> GetAllPrnByOrganisationId(Guid orgId);
-    Task UpdateStatus(Guid orgId, Guid userId, List<PrnUpdateStatusDto> prnUpdates);
+    Task UpdateStatus(Guid orgId, Guid userId, List<PrnUpdateStatusDto> prnUpdates, DateTimeOffset requestStartTime);
     Task<PaginatedResponseDto<PrnDto>> GetSearchPrnsForOrganisation(
         Guid orgId,
         PaginatedRequestDto request

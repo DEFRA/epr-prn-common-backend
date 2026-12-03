@@ -261,7 +261,9 @@ public class PrnController(
 
         try
         {
-            await prnService.UpdateStatus(orgId, userId, prnUpdates);
+            var requestStartTime = HttpContext.Features.Get<RequestStartTime>()?.Value
+                ?? throw new InvalidOperationException("Request start time is unavailable.");
+            await prnService.UpdateStatus(orgId, userId, prnUpdates, requestStartTime);
 
             logger.LogInformation(
                 "{Logprefix}: PrnController - UpdatePrnStatus: Prn status updated successfully for {Prns}",
