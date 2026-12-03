@@ -21,7 +21,8 @@ using Newtonsoft.Json;
 public class PrnService(
     IRepository repository,
     ILogger<PrnService> logger,
-    IConfiguration configuration
+    IConfiguration configuration,
+    TimeProvider timeProvider = null
 ) : IPrnService
 {
     private readonly string logPrefix = string.IsNullOrEmpty(configuration["LogPrefix"])
@@ -94,8 +95,9 @@ public class PrnService(
         return prns;
     }
 
-    public async Task UpdateStatus(Guid orgId, Guid userId, List<PrnUpdateStatusDto> prnUpdates, DateTimeOffset requestStartTime)
+    public async Task UpdateStatus(Guid orgId, Guid userId, List<PrnUpdateStatusDto> prnUpdates)
     {
+        var requestTime = (timeProvider ?? TimeProvider.System).GetUtcNow();
         logger.LogInformation(
             "{Logprefix}: PrnService - UpdateStatus: request for user {User}, organisation {Organisation} and Prns to Update {PrnId}",
             logPrefix,
@@ -169,7 +171,7 @@ public class PrnService(
                 && prn.PrnStatusId != (int)EprnStatus.AWAITINGACCEPTANCE
                 && prn.PrnStatusId != (int)prnUpdate.Status)
                 throw new ConflictException($"{prnUpdate.PrnId} cannot be accepted or rejected please refresh and try again");
-            ValidateYear(prn, prnUpdate, requestStartTime);
+            ValidateYear(prn, prnUpdate, requestTime);
         }
 
         foreach (var prnUpdate in prnUpdates)

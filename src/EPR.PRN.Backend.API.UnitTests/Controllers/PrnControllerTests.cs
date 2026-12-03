@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using AutoFixture;
 using BackendAccountService.Core.Models.Request;
 using EPR.PRN.Backend.API.Common.Dto;
@@ -67,9 +67,6 @@ public class PrnControllerTests
             _configurationMock.Object,
             _validatorSaveNpwdPrnDetailsMock.Object
         );
-        var httpContext = new DefaultHttpContext();
-        httpContext.Features.Set(new RequestStartTime(new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero)));
-        _systemUnderTest.ControllerContext = new ControllerContext { HttpContext = httpContext };
 
         organisationIds.Add(Guid.NewGuid());
         organisationIds.Add(Guid.NewGuid());
@@ -116,22 +113,11 @@ public class PrnControllerTests
     }
 
     [TestMethod]
-    public async Task UpdatePrnStatus_PassesRequestStartTimeToService()
-    {
-        var updates = _fixture.CreateMany<PrnUpdateStatusDto>().ToList();
-        var started = new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero);
-
-        await _systemUnderTest.UpdatePrnStatus(organisationId, userId, updates);
-
-        _mockPrnService.Verify(s => s.UpdateStatus(organisationId, userId, updates, started), Times.Once);
-    }
-
-    [TestMethod]
     public async Task UpdatePrnStatus_ReturnsOk_WhenUpdateSuccessfully()
     {
         var prnUpdates = _fixture.CreateMany<PrnUpdateStatusDto>().ToList();
         _mockPrnService
-            .Setup(s => s.UpdateStatus(organisationId, userId, prnUpdates, It.IsAny<DateTimeOffset>()))
+            .Setup(s => s.UpdateStatus(organisationId, userId, prnUpdates))
             .Returns(Task.CompletedTask);
 
         var result =
@@ -145,7 +131,7 @@ public class PrnControllerTests
     public async Task UpdatePrnStatus_Returns422_WhenYearIsInvalid()
     {
         var updates = _fixture.CreateMany<PrnUpdateStatusDto>().ToList();
-        _mockPrnService.Setup(s => s.UpdateStatus(organisationId, userId, updates, It.IsAny<DateTimeOffset>()))
+        _mockPrnService.Setup(s => s.UpdateStatus(organisationId, userId, updates))
             .ThrowsAsync(new PrnYearValidationException("Invalid year"));
 
         var result = await _systemUnderTest.UpdatePrnStatus(organisationId, userId, updates) as ObjectResult;
@@ -157,7 +143,7 @@ public class PrnControllerTests
     {
         var prnUpdates = _fixture.CreateMany<PrnUpdateStatusDto>().ToList();
         _mockPrnService
-            .Setup(s => s.UpdateStatus(organisationId, userId, prnUpdates, It.IsAny<DateTimeOffset>()))
+            .Setup(s => s.UpdateStatus(organisationId, userId, prnUpdates))
             .Throws<ConflictException>();
 
         var result =
@@ -173,7 +159,7 @@ public class PrnControllerTests
     {
         var prnUpdates = _fixture.CreateMany<PrnUpdateStatusDto>().ToList();
         _mockPrnService
-            .Setup(s => s.UpdateStatus(organisationId, userId, prnUpdates, It.IsAny<DateTimeOffset>()))
+            .Setup(s => s.UpdateStatus(organisationId, userId, prnUpdates))
             .Throws<NotFoundException>();
 
         var result =
@@ -190,7 +176,7 @@ public class PrnControllerTests
         var prnUpdates = _fixture.CreateMany<PrnUpdateStatusDto>().ToList();
 
         _mockPrnService
-            .Setup(s => s.UpdateStatus(organisationId, userId, prnUpdates, It.IsAny<DateTimeOffset>()))
+            .Setup(s => s.UpdateStatus(organisationId, userId, prnUpdates))
             .Throws<ArgumentNullException>();
 
         var result =

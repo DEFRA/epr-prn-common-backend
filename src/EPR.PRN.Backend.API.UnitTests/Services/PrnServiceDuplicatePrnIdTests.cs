@@ -61,7 +61,7 @@ public class PrnServiceDuplicatePrnIdTests
             new() { PrnId = prn.ExternalId, Status = EprnStatus.REJECTED },
         };
 
-        var act = () => CreateService().UpdateStatus(_orgId, _userId, updates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
+        var act = () => CreateService().UpdateStatus(_orgId, _userId, updates);
 
         await act.Should().ThrowAsync<ConflictException>();
 
@@ -84,7 +84,7 @@ public class PrnServiceDuplicatePrnIdTests
             ExpectedStatus = EprnStatus.AWAITINGACCEPTANCE,
         };
 
-        var act = () => CreateService().UpdateStatus(_orgId, _userId, [update, update], new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
+        var act = () => CreateService().UpdateStatus(_orgId, _userId, [update, update]);
 
         await act.Should().ThrowAsync<ConflictException>();
 
@@ -111,7 +111,7 @@ public class PrnServiceDuplicatePrnIdTests
             },
         };
 
-        var act = () => CreateService().UpdateStatus(_orgId, _userId, updates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
+        var act = () => CreateService().UpdateStatus(_orgId, _userId, updates);
 
         await act.Should().ThrowAsync<ConflictException>();
 
@@ -132,7 +132,7 @@ public class PrnServiceDuplicatePrnIdTests
             new() { PrnId = prn.ExternalId, Status = EprnStatus.ACCEPTED },
         };
 
-        var act = () => CreateService().UpdateStatus(_orgId, _userId, updates, new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero));
+        var act = () => CreateService().UpdateStatus(_orgId, _userId, updates);
 
         await act.Should().ThrowAsync<ConflictException>();
 
