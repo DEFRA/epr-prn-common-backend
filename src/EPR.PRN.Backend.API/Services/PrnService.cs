@@ -169,6 +169,8 @@ public class PrnService(
         foreach (var prnUpdate in prnUpdates)
         {
             var prn = prns.Find(x => x.ExternalId == prnUpdate.PrnId)!;
+            if (prnUpdate.ExpectedStatus is { } expected && prn.PrnStatusId != (int)expected)
+                throw new ConflictException($"{prnUpdate.PrnId} is no longer {expected} and cannot be updated. Please refresh and try again");
             if (prnUpdate.ExpectedStatus is null
                 && prn.PrnStatusId != (int)EprnStatus.AWAITINGACCEPTANCE
                 && prn.PrnStatusId != (int)prnUpdate.Status)
@@ -225,7 +227,8 @@ public class PrnService(
         if (update.Status == EprnStatus.REJECTED && string.IsNullOrEmpty(update.ObligationYear) && available.Count > 0) return;
 
         var target = string.IsNullOrEmpty(update.ObligationYear) ? prn.ObligationYear : update.ObligationYear;
-        if (!int.TryParse(target, NumberStyles.None, CultureInfo.InvariantCulture, out var year) || !available.Contains(year))
+        if (!int.TryParse(target, NumberStyles.None, CultureInfo.InvariantCulture, out var year)
+            || target != year.ToString(CultureInfo.InvariantCulture) || !available.Contains(year))
             throw new PrnYearValidationException("The PRN cannot be accepted or rejected for the requested obligation year.");
     }
 

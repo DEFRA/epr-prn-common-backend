@@ -30,6 +30,7 @@ public class PrnYearLockTests
     [DataRow("2027-02-01T00:00:00Z", true, null, EprnStatus.ACCEPTED, false)]
     [DataRow("2027-02-01T00:00:00Z", true, null, EprnStatus.REJECTED, true)]
     [DataRow("2027-01-31T23:59:59Z", true, "invalid", EprnStatus.ACCEPTED, false)]
+    [DataRow("2027-02-01T00:00:00Z", true, "02027", EprnStatus.ACCEPTED, false)]
     public async Task UpdatesRespectAvailableYears(string time, bool decemberWaste, string? target, EprnStatus status, bool allowed)
     {
         var org = Guid.NewGuid();
@@ -46,6 +47,21 @@ public class PrnYearLockTests
         if (allowed) await act.Should().NotThrowAsync();
         else await act.Should().ThrowAsync<PrnYearValidationException>();
         if (!allowed) repository.Verify(x => x.AddPrnStatusHistory(It.IsAny<PrnStatusHistory>()), Times.Never);
+    }
+
+    [TestMethod]
+    public async Task StaleExpectedStatusReturnsConflictBeforeYearValidation()
+    {
+        var org = Guid.NewGuid();
+        var prn = new Fixture().Build<Eprn>().Without(x => x.PrnStatusHistories).Create();
+        prn.ObligationYear = "2026";
+        prn.DecemberWaste = false;
+        prn.PrnStatusId = (int)EprnStatus.REJECTED;
+        var repository = new Mock<IRepository>();
+        repository.Setup(x => x.GetAllPrnByOrganisationId(org)).ReturnsAsync([prn]);
+        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTime(DateTimeOffset.Parse("2027-02-01T00:00:00Z")));
+        var act = () => service.UpdateStatus(org, Guid.NewGuid(), [new() { PrnId = prn.ExternalId, Status = EprnStatus.ACCEPTED, ExpectedStatus = EprnStatus.AWAITINGACCEPTANCE }]);
+        await act.Should().ThrowAsync<EPR.PRN.Backend.API.Helpers.ConflictException>();
     }
 
     [TestMethod]
