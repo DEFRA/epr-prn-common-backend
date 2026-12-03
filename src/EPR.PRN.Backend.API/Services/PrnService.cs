@@ -235,6 +235,11 @@ public class PrnService(
             return;
         }
 
+        if (prn.PrnStatusId == (int)EprnStatus.ACCEPTED && update.Status == EprnStatus.ACCEPTED)
+        {
+            throw new PrnYearValidationException("The obligation year of an accepted PRN cannot be changed.");
+        }
+
         if (!int.TryParse(prn.ObligationYear, NumberStyles.None, CultureInfo.InvariantCulture, out var noteYear))
         {
             throw new PrnYearValidationException("The PRN has an invalid obligation year.");

@@ -61,6 +61,24 @@ public class PrnYearLockTests
     }
 
     [TestMethod]
+    public async Task AcceptedDecemberWasteCannotBeMovedToAnotherYear()
+    {
+        var org = Guid.NewGuid();
+        var prn = new Fixture().Build<Eprn>().Without(x => x.PrnStatusHistories).Create();
+        prn.ObligationYear = "2027";
+        prn.DecemberWaste = true;
+        prn.PrnStatusId = (int)EprnStatus.ACCEPTED;
+        var repository = new Mock<IRepository>();
+        repository.Setup(x => x.GetAllPrnByOrganisationId(org)).ReturnsAsync([prn]);
+        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTimeProvider(DateTimeOffset.Parse("2027-12-15T00:00:00Z")));
+        var act = () => service.UpdateStatus(org, Guid.NewGuid(), [new() { PrnId = prn.ExternalId, Status = EprnStatus.ACCEPTED, ObligationYear = "2028" }]);
+
+        await act.Should().ThrowAsync<PrnYearValidationException>();
+        prn.ObligationYear.Should().Be("2027");
+        repository.Verify(x => x.AddPrnStatusHistory(It.IsAny<PrnStatusHistory>()), Times.Never);
+    }
+
+    [TestMethod]
     public async Task AcceptedDecemberWasteCannotBeMovedOutOfLockedYear()
     {
         var org = Guid.NewGuid();
