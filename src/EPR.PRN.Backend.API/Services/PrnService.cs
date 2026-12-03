@@ -223,6 +223,10 @@ public class PrnService(
         if (!int.TryParse(prn.ObligationYear, NumberStyles.None, CultureInfo.InvariantCulture, out var noteYear))
             throw new PrnYearValidationException("The PRN has an invalid obligation year.");
 
+        if (prn.PrnStatusId != (int)EprnStatus.AWAITINGACCEPTANCE
+            && noteYear < AcceptanceYearRule.ComplianceYear(now))
+            throw new PrnYearValidationException("The PRN belongs to a locked obligation year.");
+
         var available = AcceptanceYearRule.AvailableYears(noteYear, prn.DecemberWaste, now);
         if (update.Status == EprnStatus.REJECTED && string.IsNullOrEmpty(update.ObligationYear) && available.Count > 0) return;
 
