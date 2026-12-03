@@ -182,7 +182,8 @@ public class PrnService(
 
             if (prnUpdate.Status is EprnStatus.ACCEPTED or EprnStatus.REJECTED
                 && prn!.PrnStatusId == (int)prnUpdate.Status
-                && (string.IsNullOrEmpty(prnUpdate.ObligationYear) || prnUpdate.ObligationYear == prn.ObligationYear))
+                && (string.IsNullOrEmpty(prnUpdate.ObligationYear) || prnUpdate.ObligationYear == prn.ObligationYear)
+                && (prnUpdate.ExpectedStatus is null || (int)prnUpdate.ExpectedStatus == prn.PrnStatusId))
                 continue;
 
             if (prnUpdate.ExpectedStatus is { } expectedStatus)

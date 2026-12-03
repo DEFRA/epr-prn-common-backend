@@ -1127,9 +1127,9 @@ public class PrnServiceTests
     }
 
     [TestMethod]
-    public async Task UpdateStatus_WithExpectedStatusWhenPrnAlreadyHasTheTargetStatus_IsNoOp()
+    public async Task UpdateStatus_WithExpectedStatusWhenPrnAlreadyHasTheTargetStatus_StillConflicts()
     {
-        // A request that makes no change succeeds without writing a history entry.
+        // An explicit expected status must still be checked when the target status already matches.
         var orgId = Guid.NewGuid();
         var availablePrns = _fixture.CreateMany<Eprn>(1).ToList();
         var prnUpdates = new List<PrnUpdateStatusDto>
@@ -1162,7 +1162,7 @@ public class PrnServiceTests
         await _systemUnderTest
             .Invoking(x => x.UpdateStatus(orgId, Guid.NewGuid(), prnUpdates))
             .Should()
-            .NotThrowAsync();
+            .ThrowAsync<ConflictException>();
 
         _mockRepository.Verify(
             x => x.AddPrnStatusHistory(It.IsAny<PrnStatusHistory>()),
