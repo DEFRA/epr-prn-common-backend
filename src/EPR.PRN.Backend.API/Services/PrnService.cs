@@ -214,13 +214,7 @@ public class PrnService(
 
     private static void ValidateYear(Eprn prn, PrnUpdateStatusDto update, DateTimeOffset now)
     {
-        if (update.Status == EprnStatus.AWAITINGACCEPTANCE
-            && prn.PrnStatusId != (int)EprnStatus.AWAITINGACCEPTANCE
-            && (!int.TryParse(prn.ObligationYear, NumberStyles.None, CultureInfo.InvariantCulture, out var existingYear)
-                || existingYear < AcceptanceYearRule.ComplianceYear(now)))
-        {
-            throw new PrnYearValidationException("The PRN belongs to a locked or invalid obligation year.");
-        }
+        ValidateReopeningYear(prn, update, now);
 
         if (update.Status is not (EprnStatus.ACCEPTED or EprnStatus.REJECTED))
         {
@@ -249,6 +243,22 @@ public class PrnService(
             throw new PrnYearValidationException("The PRN belongs to a locked obligation year.");
         }
 
+        ValidateEligibleYear(prn, update, now, noteYear);
+    }
+
+    private static void ValidateReopeningYear(Eprn prn, PrnUpdateStatusDto update, DateTimeOffset now)
+    {
+        if (update.Status == EprnStatus.AWAITINGACCEPTANCE
+            && prn.PrnStatusId != (int)EprnStatus.AWAITINGACCEPTANCE
+            && (!int.TryParse(prn.ObligationYear, NumberStyles.None, CultureInfo.InvariantCulture, out var existingYear)
+                || existingYear < AcceptanceYearRule.ComplianceYear(now)))
+        {
+            throw new PrnYearValidationException("The PRN belongs to a locked or invalid obligation year.");
+        }
+    }
+
+    private static void ValidateEligibleYear(Eprn prn, PrnUpdateStatusDto update, DateTimeOffset now, int noteYear)
+    {
         var available = AcceptanceYearRule.AvailableYears(noteYear, prn.DecemberWaste, now);
         if (update.Status == EprnStatus.REJECTED && string.IsNullOrEmpty(update.ObligationYear) && available.Count > 0)
         {
