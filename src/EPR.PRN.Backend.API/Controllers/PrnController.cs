@@ -281,6 +281,12 @@ public class PrnController(
         }
         catch (PrnYearValidationException ex)
         {
+            logger.LogWarning(
+                ex,
+                "{Logprefix}: PrnController - UpdatePrnStatus: Rejected a PRN year validation request",
+                logPrefix
+            );
+
             return Problem(ex.Message, null, StatusCodes.Status422UnprocessableEntity);
         }
         catch (ConflictException ex)
