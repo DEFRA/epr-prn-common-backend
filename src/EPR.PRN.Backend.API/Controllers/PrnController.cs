@@ -239,6 +239,7 @@ public class PrnController(
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> UpdatePrnStatus(
         [FromHeader(Name = "X-EPR-ORGANISATION")] Guid orgId,
@@ -277,6 +278,16 @@ public class PrnController(
                 logPrefix
             );
             return Problem(ex.Message, null, (int)HttpStatusCode.NotFound);
+        }
+        catch (PrnYearValidationException ex)
+        {
+            logger.LogWarning(
+                ex,
+                "{Logprefix}: PrnController - UpdatePrnStatus: Rejected a PRN year validation request",
+                logPrefix
+            );
+
+            return Problem(ex.Message, null, StatusCodes.Status422UnprocessableEntity);
         }
         catch (ConflictException ex)
         {
