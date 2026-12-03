@@ -13,15 +13,20 @@ using EPR.PRN.Backend.API.Models;
 using EPR.PRN.Backend.API.Repositories.Interfaces;
 using EPR.PRN.Backend.API.Services.Interfaces;
 using EPR.PRN.Backend.Data.DataModels;
+using EPR.PRN.Backend.Data.Helpers;
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 
 public class PrnService(
     IRepository repository,
     ILogger<PrnService> logger,
-    IConfiguration configuration
+    IConfiguration configuration,
+    TimeProvider timeProvider = null,
+    IHttpContextAccessor httpContextAccessor = null
 ) : IPrnService
 {
+    internal const string RequestStartTimeKey = "PrnRequestStartTime";
     private readonly string logPrefix = string.IsNullOrEmpty(configuration["LogPrefix"])
         ? "[EPR.PRN.Backend]"
         : configuration["LogPrefix"];
@@ -94,6 +99,9 @@ public class PrnService(
 
     public async Task UpdateStatus(Guid orgId, Guid userId, List<PrnUpdateStatusDto> prnUpdates)
     {
+        var requestTime = httpContextAccessor?.HttpContext?.Items[RequestStartTimeKey] is DateTimeOffset started
+            ? started
+            : (timeProvider ?? TimeProvider.System).GetUtcNow();
         logger.LogInformation(
             "{Logprefix}: PrnService - UpdateStatus: request for user {User}, organisation {Organisation} and Prns to Update {PrnId}",
             logPrefix,
@@ -160,7 +168,22 @@ public class PrnService(
 
         foreach (var prnUpdate in prnUpdates)
         {
+            var prn = prns.Find(x => x.ExternalId == prnUpdate.PrnId)!;
+            if (prnUpdate.ExpectedStatus is null
+                && prn.PrnStatusId != (int)EprnStatus.AWAITINGACCEPTANCE
+                && prn.PrnStatusId != (int)prnUpdate.Status)
+                throw new ConflictException($"{prnUpdate.PrnId} cannot be accepted or rejected please refresh and try again");
+            ValidateYear(prn, prnUpdate, requestTime);
+        }
+
+        foreach (var prnUpdate in prnUpdates)
+        {
             var prn = prns.Find(x => x.ExternalId == prnUpdate.PrnId);
+
+            if (prnUpdate.Status is EprnStatus.ACCEPTED or EprnStatus.REJECTED
+                && prn!.PrnStatusId == (int)prnUpdate.Status
+                && (string.IsNullOrEmpty(prnUpdate.ObligationYear) || prnUpdate.ObligationYear == prn.ObligationYear))
+                continue;
 
             if (prnUpdate.ExpectedStatus is { } expectedStatus)
             {
@@ -186,6 +209,23 @@ public class PrnService(
             }
         }
         await repository.SaveTransaction(transaction);
+    }
+
+    private static void ValidateYear(Eprn prn, PrnUpdateStatusDto update, DateTimeOffset now)
+    {
+        if (update.Status is not (EprnStatus.ACCEPTED or EprnStatus.REJECTED)) return;
+        if (prn.PrnStatusId == (int)update.Status
+            && (string.IsNullOrEmpty(update.ObligationYear) || update.ObligationYear == prn.ObligationYear)) return;
+
+        if (!int.TryParse(prn.ObligationYear, NumberStyles.None, CultureInfo.InvariantCulture, out var noteYear))
+            throw new PrnYearValidationException("The PRN has an invalid obligation year.");
+
+        var available = AcceptanceYearRule.AvailableYears(noteYear, prn.DecemberWaste, now);
+        if (update.Status == EprnStatus.REJECTED && string.IsNullOrEmpty(update.ObligationYear) && available.Count > 0) return;
+
+        var target = string.IsNullOrEmpty(update.ObligationYear) ? prn.ObligationYear : update.ObligationYear;
+        if (!int.TryParse(target, NumberStyles.None, CultureInfo.InvariantCulture, out var year) || !available.Contains(year))
+            throw new PrnYearValidationException("The PRN cannot be accepted or rejected for the requested obligation year.");
     }
 
     /// <summary>

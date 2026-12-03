@@ -1,0 +1,105 @@
+#nullable enable
+using AutoFixture;
+using AwesomeAssertions;
+using EPR.PRN.Backend.API.Common.Dto;
+using EPR.PRN.Backend.API.Common.Enums;
+using EPR.PRN.Backend.API.Models;
+using EPR.PRN.Backend.API.Repositories.Interfaces;
+using EPR.PRN.Backend.API.Services;
+using EPR.PRN.Backend.Data.DataModels;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.Http;
+using Moq;
+
+namespace EPR.PRN.Backend.API.UnitTests.Services;
+
+[TestClass]
+public class PrnYearLockTests
+{
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    [TestMethod]
+    [DataRow("2027-01-31T23:59:59Z", false, "2026", EprnStatus.ACCEPTED, true)]
+    [DataRow("2027-02-01T00:00:00Z", false, "2026", EprnStatus.ACCEPTED, false)]
+    [DataRow("2027-02-01T00:00:00Z", false, null, EprnStatus.REJECTED, false)]
+    [DataRow("2027-02-01T00:00:00Z", true, "2027", EprnStatus.ACCEPTED, true)]
+    [DataRow("2027-02-01T00:00:00Z", true, null, EprnStatus.ACCEPTED, false)]
+    [DataRow("2027-02-01T00:00:00Z", true, null, EprnStatus.REJECTED, true)]
+    [DataRow("2027-01-31T23:59:59Z", true, "invalid", EprnStatus.ACCEPTED, false)]
+    public async Task UpdatesRespectAvailableYears(string time, bool decemberWaste, string? target, EprnStatus status, bool allowed)
+    {
+        var org = Guid.NewGuid();
+        var prn = new Fixture().Build<Eprn>().Without(x => x.PrnStatusHistories).Create();
+        prn.ObligationYear = "2026";
+        prn.DecemberWaste = decemberWaste;
+        prn.PrnStatusId = (int)EprnStatus.AWAITINGACCEPTANCE;
+        var repository = new Mock<IRepository>();
+        repository.Setup(x => x.GetAllPrnByOrganisationId(org)).ReturnsAsync([prn]);
+        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTime(DateTimeOffset.Parse(time)));
+        var update = new PrnUpdateStatusDto { PrnId = prn.ExternalId, Status = status, ObligationYear = target };
+
+        var act = () => service.UpdateStatus(org, Guid.NewGuid(), [update]);
+        if (allowed) await act.Should().NotThrowAsync();
+        else await act.Should().ThrowAsync<PrnYearValidationException>();
+        if (!allowed) repository.Verify(x => x.AddPrnStatusHistory(It.IsAny<PrnStatusHistory>()), Times.Never);
+    }
+
+    [TestMethod]
+    public async Task RequestStartedBeforeDeadlineUsesStartTimeAfterDeadline()
+    {
+        var org = Guid.NewGuid();
+        var prn = new Fixture().Build<Eprn>().Without(x => x.PrnStatusHistories).Create();
+        prn.ObligationYear = "2026";
+        prn.DecemberWaste = false;
+        prn.PrnStatusId = (int)EprnStatus.AWAITINGACCEPTANCE;
+        var repository = new Mock<IRepository>();
+        repository.Setup(x => x.GetAllPrnByOrganisationId(org)).ReturnsAsync([prn]);
+        var context = new DefaultHttpContext();
+        context.Items["PrnRequestStartTime"] = DateTimeOffset.Parse("2027-01-31T23:59:59Z");
+        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(),
+            new FixedTime(DateTimeOffset.Parse("2027-02-01T00:00:00Z")), new HttpContextAccessor { HttpContext = context });
+        var act = () => service.UpdateStatus(org, Guid.NewGuid(), [new() { PrnId = prn.ExternalId, Status = EprnStatus.ACCEPTED }]);
+        await act.Should().NotThrowAsync();
+    }
+
+    [TestMethod]
+    public async Task RepeatingStatusAndYearAfterDeadlineIsNoOp()
+    {
+        var org = Guid.NewGuid();
+        var prn = new Fixture().Build<Eprn>().Without(x => x.PrnStatusHistories).Create();
+        prn.ObligationYear = "2026";
+        prn.PrnStatusId = (int)EprnStatus.ACCEPTED;
+        var repository = new Mock<IRepository>();
+        repository.Setup(x => x.GetAllPrnByOrganisationId(org)).ReturnsAsync([prn]);
+        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTime(DateTimeOffset.Parse("2027-02-01T00:00:00Z")));
+        await service.UpdateStatus(org, Guid.NewGuid(), [new() { PrnId = prn.ExternalId, Status = EprnStatus.ACCEPTED, ObligationYear = "2026" }]);
+        repository.Verify(x => x.AddPrnStatusHistory(It.IsAny<PrnStatusHistory>()), Times.Never);
+    }
+
+    [TestMethod]
+    public async Task InvalidNotePreventsEveryUpdateInBatch()
+    {
+        var org = Guid.NewGuid();
+        var fixture = new Fixture();
+        var first = fixture.Build<Eprn>().Without(x => x.PrnStatusHistories).Create();
+        var second = fixture.Build<Eprn>().Without(x => x.PrnStatusHistories).Create();
+        first.ObligationYear = "2027";
+        second.ObligationYear = "2026";
+        first.DecemberWaste = second.DecemberWaste = false;
+        first.PrnStatusId = second.PrnStatusId = (int)EprnStatus.AWAITINGACCEPTANCE;
+        var repository = new Mock<IRepository>();
+        repository.Setup(x => x.GetAllPrnByOrganisationId(org)).ReturnsAsync([first, second]);
+        var service = new PrnService(repository.Object, Mock.Of<ILogger<PrnService>>(), Mock.Of<IConfiguration>(), new FixedTime(DateTimeOffset.Parse("2027-02-01T00:00:00Z")));
+        var act = () => service.UpdateStatus(org, Guid.NewGuid(), [
+            new() { PrnId = first.ExternalId, Status = EprnStatus.ACCEPTED },
+            new() { PrnId = second.ExternalId, Status = EprnStatus.ACCEPTED }
+        ]);
+        await act.Should().ThrowAsync<PrnYearValidationException>();
+        repository.Verify(x => x.AddPrnStatusHistory(It.IsAny<PrnStatusHistory>()), Times.Never);
+        first.PrnStatusId.Should().Be((int)EprnStatus.AWAITINGACCEPTANCE);
+    }
+}

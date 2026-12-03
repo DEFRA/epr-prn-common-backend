@@ -7,6 +7,7 @@ using EPR.PRN.Backend.API.Configs;
 using EPR.PRN.Backend.API.Handlers;
 using EPR.PRN.Backend.API.Helpers;
 using EPR.PRN.Backend.API.Middlewares;
+using EPR.PRN.Backend.API.Services;
 using EPR.PRN.Backend.Data;
 
 using FluentValidation.AspNetCore;
@@ -32,6 +33,7 @@ namespace EPR.PRN.Backend.API
 
         public void ConfigureServices(IServiceCollection services)
         {
+        services.AddHttpContextAccessor();
             services.AddFeatureManagement();
             services.AddLogging();
 
@@ -88,6 +90,11 @@ namespace EPR.PRN.Backend.API
 
         public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
         {
+        app.Use(async (context, next) =>
+        {
+            context.Items[PrnService.RequestStartTimeKey] = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
+            await next();
+        });
 
             using (var scope = app.ApplicationServices.CreateScope())
             {
