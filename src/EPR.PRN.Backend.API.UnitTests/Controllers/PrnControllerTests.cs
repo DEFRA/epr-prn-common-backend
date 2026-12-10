@@ -175,6 +175,17 @@ public class PrnControllerTests
     }
 
     [TestMethod]
+    public async Task UpdatePrnStatus_Returns422_WhenYearIsInvalid()
+    {
+        var updates = _fixture.CreateMany<PrnUpdateStatusDto>().ToList();
+        _mockPrnService.Setup(s => s.UpdateStatus(organisationId, userId, updates))
+            .ThrowsAsync(new PrnYearValidationException("Invalid year"));
+
+        var result = await _systemUnderTest.UpdatePrnStatus(organisationId, userId, updates) as ObjectResult;
+        result!.StatusCode.Should().Be(StatusCodes.Status422UnprocessableEntity);
+    }
+
+    [TestMethod]
     public async Task UpdatePrnStatus_ReturnsConflict_WhenServiceThrowsConflictException()
     {
         var prnUpdates = _fixture.CreateMany<PrnUpdateStatusDto>().ToList();

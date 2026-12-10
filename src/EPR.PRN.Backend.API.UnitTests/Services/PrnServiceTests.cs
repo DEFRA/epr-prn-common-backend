@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
 using AutoFixture;
 using EPR.PRN.Backend.API.Common.Constants;
 using EPR.PRN.Backend.API.Common.Dto;
@@ -9,6 +9,7 @@ using EPR.PRN.Backend.API.Models;
 using EPR.PRN.Backend.API.Profiles;
 using EPR.PRN.Backend.API.Repositories.Interfaces;
 using EPR.PRN.Backend.API.Services;
+using EPR.PRN.Backend.API.UnitTests.Helpers;
 using EPR.PRN.Backend.Data.DataModels;
 using EprPrnIntegration.Common.Models.Rpd;
 using AwesomeAssertions;
@@ -33,7 +34,8 @@ public class PrnServiceTests
     private static Fixture CreateFixture()
     {
         var fixture = new Fixture();
-        fixture.Customize<PrnUpdateStatusDto>(c => c.Without(x => x.ExpectedStatus));
+        fixture.Customize<PrnUpdateStatusDto>(c => c.Without(x => x.ExpectedStatus).Without(x => x.ObligationYear));
+        fixture.Customize<Eprn>(c => c.With(x => x.ObligationYear, "2026").With(x => x.DecemberWaste, true));
         return fixture;
     }
 
@@ -50,7 +52,8 @@ public class PrnServiceTests
         _systemUnderTest = new PrnService(
             _mockRepository.Object,
             _mockLogger.Object,
-            _configurationMock.Object
+            _configurationMock.Object,
+            new FixedTimeProvider(new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero))
         );
     }
 
@@ -778,12 +781,12 @@ public class PrnServiceTests
             {
                 PrnId = availablePrns[0].ExternalId,
                 Status = EprnStatus.ACCEPTED,
-                ObligationYear = "2025"
+                ObligationYear = "2027"
             }
         };
 
         availablePrns[0].PrnStatusId = (int)EprnStatus.AWAITINGACCEPTANCE;
-        availablePrns[0].ObligationYear = "2024";
+        availablePrns[0].ObligationYear = "2026";
 
         PrnStatusHistory capturedHistory = null;
         _mockRepository.Setup(r => r.GetAllPrnByOrganisationId(orgId)).ReturnsAsync(availablePrns);
@@ -794,9 +797,9 @@ public class PrnServiceTests
         await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates);
 
         // Assert
-        availablePrns[0].ObligationYear.Should().Be("2025");
+        availablePrns[0].ObligationYear.Should().Be("2027");
         capturedHistory.Should().NotBeNull();
-        capturedHistory.ObligationYear.Should().Be("2025");
+        capturedHistory.ObligationYear.Should().Be("2027");
     }
 
     [TestMethod]
@@ -817,7 +820,7 @@ public class PrnServiceTests
         };
 
         availablePrns[0].PrnStatusId = (int)EprnStatus.AWAITINGACCEPTANCE;
-        availablePrns[0].ObligationYear = "2024";
+        availablePrns[0].ObligationYear = "2026";
 
         PrnStatusHistory capturedHistory = null;
         _mockRepository.Setup(r => r.GetAllPrnByOrganisationId(orgId)).ReturnsAsync(availablePrns);
@@ -828,7 +831,7 @@ public class PrnServiceTests
         await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates);
 
         // Assert
-        availablePrns[0].ObligationYear.Should().Be("2024");
+        availablePrns[0].ObligationYear.Should().Be("2026");
         capturedHistory.Should().NotBeNull();
         capturedHistory.ObligationYear.Should().BeNull();
     }
@@ -851,7 +854,7 @@ public class PrnServiceTests
         };
 
         availablePrns[0].PrnStatusId = (int)EprnStatus.AWAITINGACCEPTANCE;
-        availablePrns[0].ObligationYear = "2024";
+        availablePrns[0].ObligationYear = "2026";
 
         PrnStatusHistory capturedHistory = null;
         _mockRepository.Setup(r => r.GetAllPrnByOrganisationId(orgId)).ReturnsAsync(availablePrns);
@@ -862,7 +865,7 @@ public class PrnServiceTests
         await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates);
 
         // Assert
-        availablePrns[0].ObligationYear.Should().Be("2024");
+        availablePrns[0].ObligationYear.Should().Be("2026");
         capturedHistory.Should().NotBeNull();
         capturedHistory.ObligationYear.Should().Be("");
     }
@@ -880,7 +883,7 @@ public class PrnServiceTests
             {
                 PrnId = availablePrns[0].ExternalId,
                 Status = EprnStatus.ACCEPTED,
-                ObligationYear = "2025"
+                ObligationYear = "2027"
             },
             new PrnUpdateStatusDto
             {
@@ -897,11 +900,11 @@ public class PrnServiceTests
         };
 
         availablePrns[0].PrnStatusId = (int)EprnStatus.AWAITINGACCEPTANCE;
-        availablePrns[0].ObligationYear = "2024";
+        availablePrns[0].ObligationYear = "2026";
         availablePrns[1].PrnStatusId = (int)EprnStatus.AWAITINGACCEPTANCE;
-        availablePrns[1].ObligationYear = "2024";
+        availablePrns[1].ObligationYear = "2026";
         availablePrns[2].PrnStatusId = (int)EprnStatus.AWAITINGACCEPTANCE;
-        availablePrns[2].ObligationYear = "2024";
+        availablePrns[2].ObligationYear = "2026";
 
         var capturedHistories = new List<PrnStatusHistory>();
         _mockRepository.Setup(r => r.GetAllPrnByOrganisationId(orgId)).ReturnsAsync(availablePrns);
@@ -912,12 +915,12 @@ public class PrnServiceTests
         await _systemUnderTest.UpdateStatus(orgId, userId, prnUpdates);
 
         // Assert
-        availablePrns[0].ObligationYear.Should().Be("2025");
-        availablePrns[1].ObligationYear.Should().Be("2024");
+        availablePrns[0].ObligationYear.Should().Be("2027");
+        availablePrns[1].ObligationYear.Should().Be("2026");
         availablePrns[2].ObligationYear.Should().Be("2026");
 
         capturedHistories.Count.Should().Be(3);
-        capturedHistories[0].ObligationYear.Should().Be("2025");
+        capturedHistories[0].ObligationYear.Should().Be("2027");
         capturedHistories[1].ObligationYear.Should().BeNull();
         capturedHistories[2].ObligationYear.Should().Be("2026");
     }
@@ -1122,7 +1125,7 @@ public class PrnServiceTests
     [TestMethod]
     public async Task UpdateStatus_WithExpectedStatusWhenPrnAlreadyHasTheTargetStatus_StillConflicts()
     {
-        // The guard must not fall back to the unguarded rule, which accepts a PRN already in the requested status.
+        // An explicit expected status must still be checked when the target status already matches.
         var orgId = Guid.NewGuid();
         var availablePrns = _fixture.CreateMany<Eprn>(1).ToList();
         var prnUpdates = new List<PrnUpdateStatusDto>
