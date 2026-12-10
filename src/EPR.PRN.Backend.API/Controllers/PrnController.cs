@@ -182,6 +182,32 @@ public class PrnController(
 
     #region Post Methods
 
+    [HttpGet("organisation/{submitterId:guid}/obligation-calculations/{year:int}")]
+    [ProducesResponseType(typeof(List<ObligationCalculationRecord>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetCalculationRecords([FromRoute] Guid submitterId, [FromRoute] int year)
+    {
+        logger.LogInformation(
+            "{Logprefix}: PrnController - GetCalculationRecords: SubmitterId: {SubmitterId}, Year: {Year}",
+            logPrefix,
+            submitterId,
+            year
+        );
+
+        if (submitterId == Guid.Empty || year < _config.StartYear || year > _config.EndYear)
+        {
+            logger.LogWarning(
+                "{Logprefix}: PrnController - GetCalculationRecords: Invalid submitter ID or year: {SubmitterId}, {Year}",
+                logPrefix,
+                submitterId,
+                year
+            );
+            return BadRequest("A valid submitter ID and year are required.");
+        }
+
+        return Ok(await obligationCalculatorService.GetCalculationRecords(submitterId, year));
+    }
+
     [HttpGet("obligationcalculation/{year}")]
     [ProducesResponseType(typeof(List<ObligationData>), 200)]
     [ProducesResponseType(400)]
