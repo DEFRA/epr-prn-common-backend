@@ -332,6 +332,12 @@ public class Repository(
             JsonConvert.SerializeObject(request)
         );
         var prns = GetAllPrnsForOrganisation(orgId);
+        if (request.ObligationYear is { } obligationYear)
+        {
+            var assignedYear = obligationYear.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            prns = prns.Where(prn => prn.ObligationYear == assignedYear);
+        }
+
         logger.LogInformation(
             "{Logprefix}: Repository - GetSearchPrnsForOrganisation: GetAllPrnsForOrganisation query prepared for Organisation: {OrgId}",
             logPrefix,
@@ -344,7 +350,7 @@ public class Repository(
         var issuedByOrgs = prns.Select(prn => prn.IssuedByOrg)
             .OrderBy(issuedByOrg => issuedByOrg)
             .Distinct();
-        var typeAhead = prnNumbers.Concat(issuedByOrgs).ToListAsync().Result;
+        var typeAhead = await prnNumbers.Concat(issuedByOrgs).ToListAsync();
 
         // Return empty response if no results
         if (!await prns.AnyAsync())

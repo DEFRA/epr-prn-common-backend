@@ -22,5 +22,8 @@ namespace EPR.PRN.Backend.API.Common.Dto
 
         /// <summary>Only notes that can be accepted into this obligation year now. Out of range is a 400, enforced by PaginatedRequestDtoValidator, not a search.</summary>
         public int? AcceptableIntoYear { get; set; }
+
+        /// <summary>Only notes assigned to this exact obligation year, in any status.</summary>
+        public int? ObligationYear { get; set; }
     }
 }
