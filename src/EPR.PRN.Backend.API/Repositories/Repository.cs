@@ -451,9 +451,11 @@ public class Repository(
         };
 
         logger.LogInformation(
-            "{Logprefix}: Repository - GetSearchPrnsForOrganisation: returning: {DtoObject}",
+            "{Logprefix}: Repository - GetSearchPrnsForOrganisation: returned {ReturnedCount} of {TotalItems} PRNs on page {Page}",
             logPrefix,
-            JsonConvert.SerializeObject(dtoObject)
+            dtoObject.Items?.Count ?? 0,
+            dtoObject.TotalItems,
+            dtoObject.CurrentPage
         );
         return dtoObject;
     }
