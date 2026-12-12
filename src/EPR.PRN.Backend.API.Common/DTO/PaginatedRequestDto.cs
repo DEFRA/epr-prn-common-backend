@@ -11,6 +11,8 @@ namespace EPR.PRN.Backend.API.Common.Dto
 
         public string? Search { get; set; }
 
+        public bool IncludeTypeAhead { get; set; } = true;
+
         public string? FilterBy { get; set; }
 
         public string? SortBy { get; set; }

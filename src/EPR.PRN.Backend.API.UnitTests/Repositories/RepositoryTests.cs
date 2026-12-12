@@ -72,6 +72,44 @@ public class RepositoryTests
     }
 
     [TestMethod]
+    public async Task SearchWithoutTypeAhead_PreservesPageAndTotal()
+    {
+        var data = _fixture.CreateMany<Eprn>(3).ToList();
+        var orgId = Guid.NewGuid();
+        foreach (var item in data)
+        {
+            item.OrganisationId = orgId;
+            item.PrnStatusId = (int)EprnStatus.ACCEPTED;
+        }
+        await using var context = new EprContext(_contextOptions);
+        await context.Database.EnsureCreatedAsync();
+        context.AddRange(data);
+        await context.SaveChangesAsync();
+        var repository = new Repository(context, _mockLogger.Object, _configurationMock.Object);
+
+        var withSuggestions = await repository.GetSearchPrnsForOrganisation(
+            orgId,
+            new PaginatedRequestDto { Page = 2, PageSize = 1 }
+        );
+        var withoutSuggestions = await repository.GetSearchPrnsForOrganisation(
+            orgId,
+            new PaginatedRequestDto
+            {
+                Page = 2,
+                PageSize = 1,
+                IncludeTypeAhead = false,
+            }
+        );
+
+        withSuggestions.TypeAhead.Should().NotBeEmpty();
+        withoutSuggestions.TypeAhead.Should().BeEmpty();
+        withoutSuggestions.Items.Should().BeEquivalentTo(withSuggestions.Items);
+        withoutSuggestions.TotalItems.Should().Be(3);
+        withoutSuggestions.CurrentPage.Should().Be(2);
+        withoutSuggestions.PageSize.Should().Be(1);
+    }
+
+    [TestMethod]
     public async Task GetAllPrnByOrganisationId_Returns_Prns()
     {
         // Arrange

@@ -350,7 +350,9 @@ public class Repository(
         var issuedByOrgs = prns.Select(prn => prn.IssuedByOrg)
             .OrderBy(issuedByOrg => issuedByOrg)
             .Distinct();
-        var typeAhead = await prnNumbers.Concat(issuedByOrgs).ToListAsync();
+        var typeAhead = request.IncludeTypeAhead
+            ? await prnNumbers.Concat(issuedByOrgs).ToListAsync()
+            : [];
 
         // Return empty response if no results
         if (!await prns.AnyAsync())
