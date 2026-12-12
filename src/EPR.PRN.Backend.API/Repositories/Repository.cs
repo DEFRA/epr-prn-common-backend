@@ -350,7 +350,9 @@ public class Repository(
         var issuedByOrgs = prns.Select(prn => prn.IssuedByOrg)
             .OrderBy(issuedByOrg => issuedByOrg)
             .Distinct();
-        var typeAhead = await prnNumbers.Concat(issuedByOrgs).ToListAsync();
+        var typeAhead = request.IncludeTypeAhead
+            ? await prnNumbers.Concat(issuedByOrgs).ToListAsync()
+            : [];
 
         // Return empty response if no results
         if (!await prns.AnyAsync())
@@ -449,9 +451,11 @@ public class Repository(
         };
 
         logger.LogInformation(
-            "{Logprefix}: Repository - GetSearchPrnsForOrganisation: returning: {DtoObject}",
+            "{Logprefix}: Repository - GetSearchPrnsForOrganisation: returned {ReturnedCount} of {TotalItems} PRNs on page {Page}",
             logPrefix,
-            JsonConvert.SerializeObject(dtoObject)
+            dtoObject.Items?.Count ?? 0,
+            dtoObject.TotalItems,
+            dtoObject.CurrentPage
         );
         return dtoObject;
     }

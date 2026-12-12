@@ -87,9 +87,11 @@ public class PrnService(
         );
         var prns = await repository.GetSearchPrnsForOrganisation(orgId, request);
         logger.LogInformation(
-            "{Logprefix}: PrnService - GetSearchPrnsForOrganisation: Prns fetched {Prns}",
+            "{Logprefix}: PrnService - GetSearchPrnsForOrganisation: returned {ReturnedCount} of {TotalItems} PRNs on page {Page}",
             logPrefix,
-            JsonConvert.SerializeObject(prns)
+            prns.Items?.Count ?? 0,
+            prns.TotalItems,
+            prns.CurrentPage
         );
 
         return prns;
