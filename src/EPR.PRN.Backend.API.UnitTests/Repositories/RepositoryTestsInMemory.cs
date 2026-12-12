@@ -692,6 +692,37 @@ public class RepositoryTestsInMemory
         count.Should().Be(list.TotalItems);
     }
 
+    [TestMethod]
+    public async Task GetSearchPrnsForOrganisation_WithObligationYear_FiltersBeforePagingAndKeepsAllStatuses()
+    {
+        var orgId = Guid.NewGuid();
+        var accepted = CreateAwaitingEprn(orgId, "ACCEPTED-2025", 2025, false);
+        accepted.PrnStatusId = (int)EprnStatus.ACCEPTED;
+        var rejected = CreateAwaitingEprn(orgId, "REJECTED-2025", 2025, true);
+        rejected.PrnStatusId = (int)EprnStatus.REJECTED;
+        _context.Prn.AddRange(
+            accepted,
+            rejected,
+            CreateAwaitingEprn(orgId, "AWAITING-2025", 2025, false),
+            CreateAwaitingEprn(orgId, "DECEMBER-2026", 2026, true)
+        );
+        await _context.SaveChangesAsync();
+        var first = await _repository.GetSearchPrnsForOrganisation(orgId,
+            new PaginatedRequestDto { ObligationYear = 2025, Page = 1, PageSize = 2 });
+        var second = await _repository.GetSearchPrnsForOrganisation(orgId,
+            new PaginatedRequestDto { ObligationYear = 2025, Page = 2, PageSize = 2 });
+        first.TotalItems.Should().Be(3);
+        second.TotalItems.Should().Be(3);
+        first.Items.Should().HaveCount(2);
+        second.Items.Should().ContainSingle();
+        first.Items.Concat(second.Items).Select(prn => prn.PrnNumber)
+            .Should().BeEquivalentTo("ACCEPTED-2025", "REJECTED-2025", "AWAITING-2025");
+        first.TypeAhead.Should().NotContain("DECEMBER-2026");
+        var unfiltered = await _repository.GetSearchPrnsForOrganisation(orgId,
+            new PaginatedRequestDto { PageSize = 10 });
+        unfiltered.TotalItems.Should().Be(4);
+    }
+
     private static Eprn CreateAwaitingEprn(Guid orgId, string prnNumber, int obligationYear, bool decemberWaste)
     {
         var eprn = CreateEprn(
