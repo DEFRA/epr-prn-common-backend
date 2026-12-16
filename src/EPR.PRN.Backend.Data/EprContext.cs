@@ -514,8 +514,6 @@ public class EprContext : DbContext
             .OnDelete(DeleteBehavior.NoAction);
     }
 
-    public virtual DbSet<EmptyCdpCalculation> EmptyCdpCalculations { get; set; }
-
     public virtual DbSet<ObligationCalculationShadow> ObligationCalculationsShadow { get; set; }
     public virtual DbSet<Eprn> Prn { get; set; }
 
