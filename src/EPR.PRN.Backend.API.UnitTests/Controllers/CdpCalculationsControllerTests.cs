@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using EPR.PRN.Backend.API.Common.Constants;
+using EPR.PRN.Backend.API.UnitTests.Helpers;
 using EPR.PRN.Backend.API.Dto;
 using EPR.PRN.Backend.Data;
 using EPR.PRN.Backend.Data.DataModels;
@@ -88,17 +88,13 @@ public class CdpCalculationsControllerTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task IgnoresOlderDeliveriesEvenAfterClear(bool master)
+    public async Task IgnoresOlderDeliveries(bool master)
     {
         using var client = CreateClient(master);
         await Post(client, request);
-        await Post(client, request with { CalculatedOn = request.CalculatedOn.AddMinutes(-1), Producers = [] });
-        Assert.AreEqual(3, Rows(master).Count(x => !x.IsDeleted));
-
-        await Post(client, request with { CalculatedOn = request.CalculatedOn.AddHours(2), Producers = [] });
-        await Post(client, request with { CalculatedOn = request.CalculatedOn.AddHours(1) });
+        await Post(client, request with { CalculatedOn = request.CalculatedOn.AddMinutes(-1) });
         Assert.AreEqual(3, Rows(master).Count);
-        Assert.IsTrue(Rows(master).All(x => x.IsDeleted));
+        Assert.IsTrue(Rows(master).All(x => !x.IsDeleted && x.CalculatedOn == request.CalculatedOn.UtcDateTime));
 
         await Post(client, request with { CalculatedOn = request.CalculatedOn.AddHours(3), SubmitterType = "DirectRegistrant" });
         Assert.AreEqual(3, Rows(master).Count(x => !x.IsDeleted && x.SubmitterTypeId == 2));
@@ -106,9 +102,26 @@ public class CdpCalculationsControllerTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task RejectsRequestsWithoutRowsAndPreservesCurrentCalculations(bool master)
+    {
+        using var client = CreateClient(master);
+        await Post(client, request);
+        var later = request with { CalculatedOn = request.CalculatedOn.AddHours(1) };
+
+        await Post(client, later with { Producers = [] }, HttpStatusCode.BadRequest);
+        await Post(client, later with { Producers = [new(Guid.NewGuid(), [])] }, HttpStatusCode.BadRequest);
+
+        Assert.AreEqual(3, Rows(master).Count);
+        Assert.IsTrue(Rows(master).All(x => !x.IsDeleted && x.CalculatedOn == request.CalculatedOn.UtcDateTime));
+        Assert.AreEqual(0, Rows(!master).Count);
+    }
+
+    [TestMethod]
     public async Task InvalidRequestsLeaveExistingRowsUntouched()
     {
-        using var client = factory.CreateClient();
+        using var client = CreateClient(false);
         await Post(client, request);
         await Post(client, new { request.SubmitterType, request.ObligationYear, request.CalculatedOn, request.Producers },
             HttpStatusCode.BadRequest);
@@ -126,7 +139,7 @@ public class CdpCalculationsControllerTests
     [TestMethod]
     public async Task FailedInsertRollsBackSoftDelete()
     {
-        using var client = factory.CreateClient();
+        using var client = CreateClient(false);
         await Post(client, request);
         await db.Database.ExecuteSqlRawAsync("""
             CREATE TRIGGER FailInsert BEFORE INSERT ON ObligationCalculationsShadow
@@ -139,11 +152,36 @@ public class CdpCalculationsControllerTests
         Assert.IsTrue(Rows(false).All(x => !x.IsDeleted && x.CalculatedOn == request.CalculatedOn.UtcDateTime));
     }
 
-    private HttpClient CreateClient(bool master) => factory.WithWebHostBuilder(builder =>
-        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string>
+    [TestMethod]
+    [DataRow("2027-01-31T23:59:59Z", null, false)]
+    [DataRow("2027-02-01T00:00:00Z", null, true)]
+    [DataRow("2027-02-02T12:00:00Z", null, true)]
+    [DataRow("2027-02-01T00:00:00Z", "2027-03-01", false)]
+    [DataRow("2027-01-01T00:00:00Z", "2027-01-01", true)]
+    public async Task RoutesByUtcDateOfWrite(string now, string cutover, bool master)
+    {
+        using var client = CreateClient(DateTimeOffset.Parse(now), cutover);
+        await Post(client, request);
+
+        Assert.AreEqual(3, Rows(master).Count);
+        Assert.AreEqual(0, Rows(!master).Count);
+    }
+
+    private HttpClient CreateClient(bool master) =>
+        CreateClient(new DateTimeOffset(2027, master ? 2 : 1, 1, 0, 0, 0, TimeSpan.Zero));
+
+    private HttpClient CreateClient(DateTimeOffset now, string cutover = null) =>
+        factory.WithWebHostBuilder(builder =>
         {
-            [$"FeatureManagement:{FeatureFlags.WriteCdpObligationsToMasterTable}"] = master.ToString()
-        }))).CreateClient();
+            builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(new FixedTimeProvider(now)));
+            if (cutover != null)
+            {
+                builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string>
+                {
+                    ["PrnObligationCalculation:CdpMainTableFromUtc"] = cutover
+                }));
+            }
+        }).CreateClient();
 
     private List<ObligationCalculationRow> Rows(bool master) => master
         ? [.. db.ObligationCalculations.AsNoTracking()]

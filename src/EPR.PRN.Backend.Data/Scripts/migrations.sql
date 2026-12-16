@@ -6086,21 +6086,6 @@ IF NOT EXISTS (
     WHERE [MigrationId] = N'20261216174135_AddObligationCalculationsShadow'
 )
 BEGIN
-    CREATE TABLE [EmptyCdpCalculations] (
-        [SubmitterId] uniqueidentifier NOT NULL,
-        [Year] int NOT NULL,
-        [WriteToMaster] bit NOT NULL,
-        [CalculatedOn] datetime2 NOT NULL,
-        CONSTRAINT [PK_EmptyCdpCalculations] PRIMARY KEY ([SubmitterId], [Year], [WriteToMaster])
-    );
-END;
-GO
-
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261216174135_AddObligationCalculationsShadow'
-)
-BEGIN
     CREATE TABLE [ObligationCalculationsShadow] (
         [Id] int NOT NULL IDENTITY,
         [OrganisationId] uniqueidentifier NOT NULL,

@@ -1,10 +1,8 @@
-using EPR.PRN.Backend.API.Common.Constants;
 using SubmitterType = EPR.PRN.Backend.API.Common.Enums.ObligationCalculationOrganisationSubmitterTypeName;
 using EPR.PRN.Backend.API.Dto;
 using EPR.PRN.Backend.Data.DTO;
 using EPR.PRN.Backend.Data.Interfaces;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.FeatureManagement;
 
 namespace EPR.PRN.Backend.API.Controllers;
 
@@ -15,7 +13,8 @@ public class CdpCalculationsController(
     IMaterialRepository materials,
     IObligationCalculationOrganisationSubmitterTypeRepository submitterTypes,
     ICdpCalculationRepository calculations,
-    IFeatureManager features) : ControllerBase
+    IConfiguration configuration,
+    TimeProvider timeProvider) : ControllerBase
 {
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -23,9 +22,9 @@ public class CdpCalculationsController(
     public async Task<IActionResult> Save(CdpCalculationRequest request, CancellationToken cancellationToken)
     {
         if (request.SubmitterId == Guid.Empty || request.ObligationYear <= 0 ||
-            request.CalculatedOn == default || request.Producers == null)
+            request.CalculatedOn == default || request.Producers is not { Count: > 0 })
         {
-            return BadRequest("Submitter ID, obligation year, calculated-on time and producers are required.");
+            return BadRequest("Submitter ID, obligation year, calculated-on time and at least one producer are required.");
         }
 
         if (!Enum.GetNames<SubmitterType>().Contains(request.SubmitterType, StringComparer.OrdinalIgnoreCase))
@@ -45,7 +44,8 @@ public class CdpCalculationsController(
         var typeId = await submitterTypes.GetSubmitterTypeIdByTypeName(type);
         var calculation = new CdpCalculation(request.SubmitterId, typeId, request.ObligationYear,
             request.CalculatedOn.UtcDateTime, lines);
-        var writeToMaster = await features.IsEnabledAsync(FeatureFlags.WriteCdpObligationsToMasterTable);
+        var cutover = configuration.GetValue("PrnObligationCalculation:CdpMainTableFromUtc", new DateOnly(2027, 2, 1));
+        var writeToMaster = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime) >= cutover;
         await calculations.SaveAsync(calculation, writeToMaster, cancellationToken);
         return NoContent();
     }

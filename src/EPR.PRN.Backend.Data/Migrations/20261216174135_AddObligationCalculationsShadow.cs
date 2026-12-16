@@ -12,20 +12,6 @@ namespace EPR.PRN.Backend.Data.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
-                name: "EmptyCdpCalculations",
-                columns: table => new
-                {
-                    SubmitterId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    Year = table.Column<int>(type: "int", nullable: false),
-                    WriteToMaster = table.Column<bool>(type: "bit", nullable: false),
-                    CalculatedOn = table.Column<DateTime>(type: "datetime2", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_EmptyCdpCalculations", x => new { x.SubmitterId, x.Year, x.WriteToMaster });
-                });
-
-            migrationBuilder.CreateTable(
                 name: "ObligationCalculationsShadow",
                 columns: table => new
                 {
@@ -75,9 +61,6 @@ namespace EPR.PRN.Backend.Data.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(
-                name: "EmptyCdpCalculations");
-
             migrationBuilder.DropTable(
                 name: "ObligationCalculationsShadow");
         }

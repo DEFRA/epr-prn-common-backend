@@ -57,25 +57,6 @@ namespace EPR.PRN.Backend.Data.Migrations
                     b.ToTable("Public.AccreditationTaskStatus");
                 });
 
-            modelBuilder.Entity("EPR.PRN.Backend.Data.DataModels.EmptyCdpCalculation", b =>
-                {
-                    b.Property<Guid>("SubmitterId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("Year")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("WriteToMaster")
-                        .HasColumnType("bit");
-
-                    b.Property<DateTime>("CalculatedOn")
-                        .HasColumnType("datetime2");
-
-                    b.HasKey("SubmitterId", "Year", "WriteToMaster");
-
-                    b.ToTable("EmptyCdpCalculations");
-                });
-
             modelBuilder.Entity("EPR.PRN.Backend.Data.DataModels.Eprn", b =>
                 {
                     b.Property<int>("Id")
