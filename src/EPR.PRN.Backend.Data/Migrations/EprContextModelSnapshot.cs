@@ -17,7 +17,7 @@ namespace EPR.PRN.Backend.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.20")
+                .HasAnnotation("ProductVersion", "8.0.28")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -55,6 +55,25 @@ namespace EPR.PRN.Backend.Data.Migrations
                     b.HasIndex("TaskStatusId");
 
                     b.ToTable("Public.AccreditationTaskStatus");
+                });
+
+            modelBuilder.Entity("EPR.PRN.Backend.Data.DataModels.EmptyCdpCalculation", b =>
+                {
+                    b.Property<Guid>("SubmitterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("WriteToMaster")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("CalculatedOn")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("SubmitterId", "Year", "WriteToMaster");
+
+                    b.ToTable("EmptyCdpCalculations");
                 });
 
             modelBuilder.Entity("EPR.PRN.Backend.Data.DataModels.Eprn", b =>
@@ -346,6 +365,52 @@ namespace EPR.PRN.Backend.Data.Migrations
                             Id = 2,
                             TypeName = "DirectRegistrant"
                         });
+                });
+
+            modelBuilder.Entity("EPR.PRN.Backend.Data.DataModels.ObligationCalculationShadow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CalculatedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MaterialId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MaterialObligationValue")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("OrganisationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SubmitterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("SubmitterTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Tonnage")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaterialId");
+
+                    b.HasIndex("SubmitterTypeId");
+
+                    b.HasIndex("SubmitterId", "Year", "CalculatedOn");
+
+                    b.ToTable("ObligationCalculationsShadow");
                 });
 
             modelBuilder.Entity("EPR.PRN.Backend.Data.DataModels.PEprNpwdSync", b =>
@@ -4768,6 +4833,25 @@ namespace EPR.PRN.Backend.Data.Migrations
                 });
 
             modelBuilder.Entity("EPR.PRN.Backend.Data.DataModels.ObligationCalculation", b =>
+                {
+                    b.HasOne("EPR.PRN.Backend.Data.DataModels.Material", "Material")
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("EPR.PRN.Backend.Data.DataModels.ObligationCalculationOrganisationSubmitterType", "ObligationCalculationOrganisationSubmitterType")
+                        .WithMany()
+                        .HasForeignKey("SubmitterTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Material");
+
+                    b.Navigation("ObligationCalculationOrganisationSubmitterType");
+                });
+
+            modelBuilder.Entity("EPR.PRN.Backend.Data.DataModels.ObligationCalculationShadow", b =>
                 {
                     b.HasOne("EPR.PRN.Backend.Data.DataModels.Material", "Material")
                         .WithMany()

@@ -4,7 +4,11 @@ using System.ComponentModel.DataAnnotations;
 
 namespace EPR.PRN.Backend.Data.DataModels;
 
-public class ObligationCalculation
+public class ObligationCalculation : ObligationCalculationRow { }
+
+public class ObligationCalculationShadow : ObligationCalculationRow { }
+
+public abstract class ObligationCalculationRow
 {
     [Key]
     public int Id { get; set; }
