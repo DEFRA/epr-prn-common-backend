@@ -692,6 +692,40 @@ public class RepositoryTestsInMemory
         count.Should().Be(list.TotalItems);
     }
 
+    [TestMethod]
+    public async Task GetSearchPrnsForOrganisation_WithObligationYear_FiltersBeforePagingAndKeepsAllStatuses()
+    {
+        var orgId = Guid.NewGuid();
+        var accepted = CreateAwaitingEprn(orgId, "ACCEPTED-2026", 2026, false);
+        accepted.PrnStatusId = (int)EprnStatus.ACCEPTED;
+        var rejected = CreateAwaitingEprn(orgId, "REJECTED-2026", 2026, true);
+        rejected.PrnStatusId = (int)EprnStatus.REJECTED;
+        var decemberWaste = CreateAwaitingEprn(orgId, "DECEMBER-2027", 2027, true);
+        decemberWaste.IssueDate = new DateTime(2026, 12, 15, 0, 0, 0, DateTimeKind.Utc);
+        _context.Prn.AddRange(
+            accepted,
+            rejected,
+            CreateAwaitingEprn(orgId, "AWAITING-2026", 2026, false),
+            CreateAwaitingEprn(orgId, "PREVIOUS-2025", 2025, false),
+            decemberWaste
+        );
+        await _context.SaveChangesAsync();
+        var first = await _repository.GetSearchPrnsForOrganisation(orgId,
+            new PaginatedRequestDto { ObligationYear = 2026, Page = 1, PageSize = 2 });
+        var second = await _repository.GetSearchPrnsForOrganisation(orgId,
+            new PaginatedRequestDto { ObligationYear = 2026, Page = 2, PageSize = 2 });
+        first.TotalItems.Should().Be(3);
+        second.TotalItems.Should().Be(3);
+        first.Items.Should().HaveCount(2);
+        second.Items.Should().ContainSingle();
+        first.Items.Concat(second.Items).Select(prn => prn.PrnNumber)
+            .Should().BeEquivalentTo("ACCEPTED-2026", "REJECTED-2026", "AWAITING-2026");
+        first.TypeAhead.Should().NotContain("DECEMBER-2027");
+        var unfiltered = await _repository.GetSearchPrnsForOrganisation(orgId,
+            new PaginatedRequestDto { PageSize = 10 });
+        unfiltered.TotalItems.Should().Be(5);
+    }
+
     private static Eprn CreateAwaitingEprn(Guid orgId, string prnNumber, int obligationYear, bool decemberWaste)
     {
         var eprn = CreateEprn(

@@ -107,9 +107,11 @@ public class PrnController(
 
         var result = await prnService.GetSearchPrnsForOrganisation(orgId, request);
         logger.LogInformation(
-            "{Logprefix}: PrnController - GetSearchPrns: Prns returned {Prns}",
+            "{Logprefix}: PrnController - GetSearchPrns: returned {ReturnedCount} of {TotalItems} PRNs on page {Page}",
             logPrefix,
-            JsonConvert.SerializeObject(result)
+            result.Items?.Count ?? 0,
+            result.TotalItems,
+            result.CurrentPage
         );
 
         return Ok(result);

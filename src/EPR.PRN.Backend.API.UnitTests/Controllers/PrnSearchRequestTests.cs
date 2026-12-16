@@ -99,6 +99,9 @@ public class PrnSearchRequestTests
     [DataRow("?acceptableIntoYear=2026")]
     [DataRow("?acceptableIntoYear=2023")]
     [DataRow("?acceptableIntoYear=2050")]
+    [DataRow("?obligationYear=2023")]
+    [DataRow("?obligationYear=2025")]
+    [DataRow("?obligationYear=2050")]
     public async Task WhenAcceptableIntoYearIsAbsentOrValid_Searches(string query)
     {
         await using var host = await SearchHost.StartAsync();
@@ -112,6 +115,20 @@ public class PrnSearchRequestTests
         host.PrnService.Verify(
             s => s.GetSearchPrnsForOrganisation(It.IsAny<Guid>(), It.IsAny<PaginatedRequestDto>()),
             Times.Once
+        );
+    }
+    [TestMethod]
+    [DataRow("2022")]
+    [DataRow("2051")]
+    [DataRow("not-a-year")]
+    public async Task WhenObligationYearIsInvalid_IsBadRequestAndNothingIsSearched(string year)
+    {
+        await using var host = await SearchHost.StartAsync();
+        var response = await host.Client.SendAsync(Search($"?obligationYear={year}"));
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        host.PrnService.Verify(
+            s => s.GetSearchPrnsForOrganisation(It.IsAny<Guid>(), It.IsAny<PaginatedRequestDto>()),
+            Times.Never
         );
     }
 }

@@ -10,6 +10,13 @@ public class PaginatedRequestDtoValidator : AbstractValidator<PaginatedRequestDt
 {
     public PaginatedRequestDtoValidator()
     {
+        RuleFor(x => x.ObligationYear)
+            .InclusiveBetween(
+                PaginatedRequestDto.MinimumAcceptableIntoYear,
+                PaginatedRequestDto.MaximumAcceptableIntoYear
+            )
+            .When(x => x.ObligationYear.HasValue);
+
         RuleFor(x => x.AcceptableIntoYear)
             .InclusiveBetween(
                 PaginatedRequestDto.MinimumAcceptableIntoYear,
