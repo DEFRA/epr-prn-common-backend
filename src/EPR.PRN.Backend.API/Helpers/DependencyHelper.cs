@@ -37,6 +37,7 @@ namespace EPR.PRN.Backend.API.Helpers
                 .AddScoped<IValidationService, ValidationService>()
                 .AddScoped<IObligationCalculatorService, ObligationCalculatorService>()
                 .AddScoped<IMaterialService, MaterialService>()
+                .AddScoped<ICdpCalculationRepository, CdpCalculationRepository>()
                 .AddScoped<IObligationCalculationRepository, ObligationCalculationRepository>()
                 .AddScoped<IObligationCalculationUpdater, EfObligationCalculationUpdater>()
                 .AddScoped<IRecyclingTargetDataService, RecyclingTargetDataService>()

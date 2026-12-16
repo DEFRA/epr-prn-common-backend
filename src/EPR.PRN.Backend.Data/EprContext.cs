@@ -192,17 +192,10 @@ public class EprContext : DbContext
             );
         });
 
-        modelBuilder.Entity<ObligationCalculation>()
-        .HasOne(c => c.Material)
-        .WithMany()
-        .HasForeignKey(c => c.MaterialId)
-        .OnDelete(DeleteBehavior.NoAction);
-
-        modelBuilder.Entity<ObligationCalculation>()
-        .HasOne(c => c.ObligationCalculationOrganisationSubmitterType)
-        .WithMany()
-        .HasForeignKey(c => c.SubmitterTypeId)
-        .OnDelete(DeleteBehavior.NoAction);
+        ConfigureCalculation<ObligationCalculation>(modelBuilder);
+        ConfigureCalculation<ObligationCalculationShadow>(modelBuilder);
+        modelBuilder.Entity<ObligationCalculationShadow>()
+            .HasIndex(row => new { row.SubmitterId, row.Year, row.CalculatedOn });
 
         modelBuilder.Entity<LookupMaterial>().HasData(
             new LookupMaterial { Id = 1, MaterialName = "Plastic", MaterialCode = "PL" },
@@ -506,6 +499,24 @@ public class EprContext : DbContext
         base.OnModelCreating(modelBuilder);
     }
 
+    private static void ConfigureCalculation<TRow>(ModelBuilder modelBuilder) where TRow : ObligationCalculationRow
+    {
+        modelBuilder.Entity<TRow>()
+            .HasOne(c => c.Material)
+            .WithMany()
+            .HasForeignKey(c => c.MaterialId)
+            .OnDelete(DeleteBehavior.NoAction);
+
+        modelBuilder.Entity<TRow>()
+            .HasOne(c => c.ObligationCalculationOrganisationSubmitterType)
+            .WithMany()
+            .HasForeignKey(c => c.SubmitterTypeId)
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+
+    public virtual DbSet<EmptyCdpCalculation> EmptyCdpCalculations { get; set; }
+
+    public virtual DbSet<ObligationCalculationShadow> ObligationCalculationsShadow { get; set; }
     public virtual DbSet<Eprn> Prn { get; set; }
 
     public virtual DbSet<PrnStatus> PrnStatus { get; set; }
