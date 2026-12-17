@@ -6,15 +6,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EPR.PRN.Backend.Data.Repositories;
 
-public class CdpCalculationRepository(EprContext context) : ICdpCalculationRepository
+public class ObligationCalculationWriter(EprContext context) : IObligationCalculationWriter
 {
-    public Task SaveAsync(CdpCalculation calculation, bool writeToMaster, CancellationToken cancellationToken) =>
+    public Task SaveAsync(ObligationCalculationSubmission calculation, bool writeToMaster, CancellationToken cancellationToken) =>
         writeToMaster
             ? ReplaceAsync(context.ObligationCalculations, calculation, cancellationToken)
             : ReplaceAsync(context.ObligationCalculationsShadow, calculation, cancellationToken);
 
     private async Task ReplaceAsync<TRow>(
-        DbSet<TRow> table, CdpCalculation calculation, CancellationToken cancellationToken)
+        DbSet<TRow> table, ObligationCalculationSubmission calculation, CancellationToken cancellationToken)
         where TRow : ObligationCalculationRow, new()
     {
         // Keep the ordering check and replacement together, including when no rows exist yet.

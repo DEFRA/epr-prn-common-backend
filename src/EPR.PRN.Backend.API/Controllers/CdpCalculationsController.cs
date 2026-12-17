@@ -12,7 +12,7 @@ namespace EPR.PRN.Backend.API.Controllers;
 public class CdpCalculationsController(
     IMaterialRepository materials,
     IObligationCalculationOrganisationSubmitterTypeRepository submitterTypes,
-    ICdpCalculationRepository calculations,
+    IObligationCalculationWriter calculations,
     IConfiguration configuration,
     TimeProvider timeProvider) : ControllerBase
 {
@@ -34,7 +34,7 @@ public class CdpCalculationsController(
 
         var type = Enum.Parse<SubmitterType>(request.SubmitterType, true);
         var materialIds = (await materials.GetAllMaterials()).ToDictionary(m => m.MaterialCode, m => m.Id);
-        var lines = new List<CdpCalculationLine>();
+        var lines = new List<ObligationCalculationLine>();
         var error = MapLines(request.Producers, materialIds, lines);
         if (error != null)
         {
@@ -42,7 +42,7 @@ public class CdpCalculationsController(
         }
 
         var typeId = await submitterTypes.GetSubmitterTypeIdByTypeName(type);
-        var calculation = new CdpCalculation(request.SubmitterId, typeId, request.ObligationYear,
+        var calculation = new ObligationCalculationSubmission(request.SubmitterId, typeId, request.ObligationYear,
             request.CalculatedOn.UtcDateTime, lines);
         var cutover = configuration.GetValue("PrnObligationCalculation:CdpCutoverUtc",
             new DateTimeOffset(2027, 2, 1, 0, 0, 0, TimeSpan.Zero));
@@ -52,7 +52,7 @@ public class CdpCalculationsController(
     }
 
     private static string? MapLines(IEnumerable<CdpProducer> producers, Dictionary<string, int> materialIds,
-        List<CdpCalculationLine> lines)
+        List<ObligationCalculationLine> lines)
     {
         var seen = new HashSet<(Guid, int)>();
         foreach (var producer in producers)
