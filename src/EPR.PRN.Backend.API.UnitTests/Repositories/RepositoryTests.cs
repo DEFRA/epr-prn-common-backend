@@ -437,7 +437,7 @@ public class RepositoryTests
         var toDate = new DateTime(2024, 11, 24, 0, 0, 0, DateTimeKind.Local);
 
         // Create the Eprn entities
-        var prnData = _fixture.CreateMany<Eprn>().ToList();
+        var prnData = _fixture.CreateMany<Eprn>(2).ToList();
         prnData[0].PrnStatusId = 1;
         prnData[0].Id = 1;
         prnData[0].PrnNumber = "PRN001";
