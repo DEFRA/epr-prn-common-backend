@@ -18,3 +18,11 @@ The README should include the following (if they apply):
 - **Contributing to the project** - what to know before you submit your first pull request (this could also be in the form of a CONTRIBUTING.md  file)
 
 - **Licence information** – what licence the repo uses (in addition to your LICENSE file)
+
+## Export PRNs for an organisation
+
+`GET /api/v1/prn/export?obligationYear=2026&fields=prnNumber,tonnageValue&sort=issueDate[desc],prnNumber[asc]`
+
+Supply the recipient organisation GUID in `X-EPR-ORGANISATION`. The assigned obligation year includes every status. The first array in the JSON stream lists the requested fields in order. Each subsequent array holds the values for one PRN. An empty year returns the header alone.
+
+Use the exact JSON names in the [export field and sort lists](src/EPR.PRN.Backend.API/Dto/PrnExport.cs). The field list is required. The optional sort defaults to the example above, with the record ID breaking ties. Sorting does not add columns to the result. Unknown names, duplicates and unsupported directions return HTTP 400.

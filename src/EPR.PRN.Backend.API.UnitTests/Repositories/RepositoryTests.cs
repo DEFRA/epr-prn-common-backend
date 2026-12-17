@@ -3,6 +3,7 @@ using AutoFixture;
 using EPR.PRN.Backend.API.Common.Enums;
 using EPR.PRN.Backend.API.Common.Dto;
 using EPR.PRN.Backend.API.Repositories;
+using EPR.PRN.Backend.API.Dto;
 using EPR.PRN.Backend.Data;
 using EPR.PRN.Backend.Data.DataModels;
 using AwesomeAssertions;
@@ -47,6 +48,19 @@ public class RepositoryTests
             _mockLogger.Object,
             _configurationMock.Object
         );
+    }
+
+    [TestMethod]
+    public async Task ExportSqlOnlySelectsRequestedColumnsAndSortsBeforeStreaming()
+    {
+        await using var context = new EprContext(_contextOptions);
+        var query = PrnExport.Project(context.Prn, ["accreditationYear"], "issueDate[desc],prnNumber[asc]");
+        var sql = query.ToQueryString();
+        var select = sql[..sql.IndexOf("FROM", StringComparison.Ordinal)];
+
+        select.Should().Contain("AccreditationYear").And.NotContain("IssueDate").And.NotContain("PrnNumber")
+            .And.NotContain("IssuerNotes").And.NotContain("Signature");
+        sql.Should().Match("*ORDER BY *IssueDate* DESC,*PrnNumber*,*Id*");
     }
 
     [TestMethod]

@@ -21,7 +21,7 @@
             DateTime updateDate,
             string? obligationYear
         );
-        IAsyncEnumerable<object?[]> ExportPrns(Guid orgId, int year, string[] fields, CancellationToken cancellationToken);
+        IAsyncEnumerable<object?[]> ExportPrns(Guid orgId, int year, string[] fields, string? sort, CancellationToken cancellationToken);
 
         Task<PaginatedResponseDto<PrnDto>> GetSearchPrnsForOrganisation(
             Guid orgId,

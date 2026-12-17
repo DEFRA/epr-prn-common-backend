@@ -78,17 +78,18 @@ public class PrnController(
     public IActionResult ExportPrns(
         [FromHeader(Name = "X-EPR-ORGANISATION")] Guid? orgId,
         [FromQuery] int obligationYear,
-        [FromQuery] string? fields)
+        [FromQuery] string? fields,
+        [FromQuery] string? sort)
     {
         if (orgId is null || orgId == Guid.Empty)
             return Unauthorized();
 
         var columns = fields?.Split(',') ?? [];
         if (obligationYear is < PaginatedRequestDto.MinimumAcceptableIntoYear or > PaginatedRequestDto.MaximumAcceptableIntoYear
-            || !PrnExport.Valid(columns))
+            || !PrnExport.Valid(columns, sort))
             return BadRequest();
 
-        return Ok(prnService.ExportPrns(orgId.Value, obligationYear, columns, HttpContext.RequestAborted));
+        return Ok(prnService.ExportPrns(orgId.Value, obligationYear, columns, sort, HttpContext.RequestAborted));
     }
 
     [HttpGet("search/{page?}/{search?}/{filterBy?}/{sortBy?}")]

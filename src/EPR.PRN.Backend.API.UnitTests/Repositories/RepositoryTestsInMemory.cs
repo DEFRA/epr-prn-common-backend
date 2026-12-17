@@ -742,7 +742,7 @@ public class RepositoryTestsInMemory
         await _context.SaveChangesAsync();
         string[] fields = ["prnStatus", "prnNumber", "organisationId"];
         var rows = new List<object[]>();
-        await foreach (var row in _repository.ExportPrns(org, 2026, fields, CancellationToken.None))
+        await foreach (var row in _repository.ExportPrns(org, 2026, fields, null, CancellationToken.None))
             rows.Add(row);
 
         rows.Should().HaveCount(3);
@@ -752,11 +752,35 @@ public class RepositoryTestsInMemory
     }
 
     [TestMethod]
+    public async Task ExportSortsByUnselectedFieldsAndProjectsOnlyRequestedValues()
+    {
+        var org = Guid.NewGuid();
+        var a = CreateAwaitingEprn(org, "A", 2026, false);
+        var b = CreateAwaitingEprn(org, "B", 2026, false);
+        a.TonnageValue = b.TonnageValue = 10;
+        _context.Prn.AddRange(a, b);
+        await _context.SaveChangesAsync();
+        var rows = new List<object[]>();
+        await foreach (var row in _repository.ExportPrns(org, 2026, ["externalId"], "tonnageValue[asc],prnNumber[desc]", CancellationToken.None))
+            rows.Add(row);
+        rows[1].Should().Equal(b.ExternalId);
+        rows[2].Should().Equal(a.ExternalId);
+    }
+
+    [TestMethod]
+    [DataRow("IssueDate[desc]")]
+    [DataRow("issueDate[desc],issueDate[asc]")]
+    [DataRow("issueDate[DESC]")]
+    [DataRow("issueDate")]
+    [DataRow("signature[asc]")]
+    public void ExportRejectsUnsupportedSort(string sort) => PrnExport.Valid(["prnNumber"], sort).Should().BeFalse();
+
+    [TestMethod]
     public async Task ExportReturnsOnlyTheHeaderForAnEmptyYear()
     {
         string[] fields = ["prnNumber"];
         var rows = new List<object[]>();
-        await foreach (var row in _repository.ExportPrns(Guid.NewGuid(), 2026, fields, CancellationToken.None))
+        await foreach (var row in _repository.ExportPrns(Guid.NewGuid(), 2026, fields, null, CancellationToken.None))
             rows.Add(row);
         rows.Should().ContainSingle().Which.Should().Equal(fields);
     }
@@ -773,7 +797,7 @@ public class RepositoryTestsInMemory
             "tonnageValue", "statusUpdatedOn", "lastUpdatedDate", "issuerNotes"];
         PrnExport.Valid(fields).Should().BeTrue();
         var rows = new List<object[]>();
-        await foreach (var row in _repository.ExportPrns(org, 2026, fields, CancellationToken.None))
+        await foreach (var row in _repository.ExportPrns(org, 2026, fields, null, CancellationToken.None))
             rows.Add(row);
         rows[1].Should().Equal(org, "2026", "PRN", note.IsExport, "AWAITINGACCEPTANCE", note.IssuedByOrg,
             note.OrganisationName, note.AccreditationNumber, note.IssueDate, true, note.MaterialName, note.ProcessToBeUsed,

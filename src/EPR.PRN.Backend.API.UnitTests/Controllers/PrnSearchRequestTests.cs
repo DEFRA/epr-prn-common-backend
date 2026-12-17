@@ -73,7 +73,7 @@ public class PrnSearchRequestTests
     [TestMethod]
     [DataRow(2022, "prnNumber", 400)]
     [DataRow(2026, "prnNumber,prnNumber", 400)]
-    [DataRow(2026, "prnSignatory", 400)]
+    [DataRow(2026, "signature", 400)]
     [DataRow(2026, "prnNumber,prnStatus", 200)]
     public async Task ExportValidatesYearAndFields(int year, string fields, int expected)
     {
@@ -81,7 +81,7 @@ public class PrnSearchRequestTests
         var url = $"api/v1/prn/export?obligationYear={year}&fields={fields}";
         var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Add("X-EPR-ORGANISATION", Guid.NewGuid().ToString());
-        host.PrnService.Setup(s => s.ExportPrns(It.IsAny<Guid>(), year, It.IsAny<string[]>(), It.IsAny<CancellationToken>()))
+        host.PrnService.Setup(s => s.ExportPrns(It.IsAny<Guid>(), year, It.IsAny<string[]>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(ExampleRows());
         var response = await host.Client.SendAsync(request);
         ((int)response.StatusCode).Should().Be(expected);
