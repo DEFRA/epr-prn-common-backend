@@ -12,7 +12,7 @@ namespace EPR.PRN.Backend.API.Controllers;
 public class CdpCalculationsController(
     IMaterialRepository materials,
     IObligationCalculationOrganisationSubmitterTypeRepository submitterTypes,
-    IObligationCalculationWriter calculations,
+    IObligationCalculationRepository calculations,
     IConfiguration configuration,
     TimeProvider timeProvider) : ControllerBase
 {
@@ -47,7 +47,7 @@ public class CdpCalculationsController(
         var cutover = configuration.GetValue("PrnObligationCalculation:CdpCutoverUtc",
             new DateTimeOffset(2027, 2, 1, 0, 0, 0, TimeSpan.Zero));
         var writeToMaster = timeProvider.GetUtcNow() >= cutover;
-        await calculations.SaveAsync(calculation, writeToMaster, cancellationToken);
+        await calculations.SaveSubmissionAsync(calculation, writeToMaster, cancellationToken);
         return NoContent();
     }
 
