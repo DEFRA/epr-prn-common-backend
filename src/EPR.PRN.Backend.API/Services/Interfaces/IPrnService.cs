@@ -10,6 +10,8 @@ public interface IPrnService
     Task<PrnDto?> GetPrnForOrganisationById(Guid orgId, Guid prnId);
     Task<List<PrnDto>> GetAllPrnByOrganisationId(Guid orgId);
     Task UpdateStatus(Guid orgId, Guid userId, List<PrnUpdateStatusDto> prnUpdates);
+    IAsyncEnumerable<object?[]> ExportPrns(Guid orgId, int year, string[] fields, CancellationToken cancellationToken);
+
     Task<PaginatedResponseDto<PrnDto>> GetSearchPrnsForOrganisation(
         Guid orgId,
         PaginatedRequestDto request

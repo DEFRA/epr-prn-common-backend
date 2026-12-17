@@ -70,6 +70,32 @@ public class PrnSearchRequestTests
         }
     }
 
+    [TestMethod]
+    [DataRow(2022, "prnNumber", 400)]
+    [DataRow(2026, "prnNumber,prnNumber", 400)]
+    [DataRow(2026, "prnSignatory", 400)]
+    [DataRow(2026, "prnNumber,prnStatus", 200)]
+    public async Task ExportValidatesYearAndFields(int year, string fields, int expected)
+    {
+        await using var host = await SearchHost.StartAsync();
+        var url = $"api/v1/prn/export?obligationYear={year}&fields={fields}";
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Add("X-EPR-ORGANISATION", Guid.NewGuid().ToString());
+        host.PrnService.Setup(s => s.ExportPrns(It.IsAny<Guid>(), year, It.IsAny<string[]>(), It.IsAny<CancellationToken>()))
+            .Returns(ExampleRows());
+        var response = await host.Client.SendAsync(request);
+        ((int)response.StatusCode).Should().Be(expected);
+        if (expected == 200)
+            (await response.Content.ReadAsStringAsync()).Should().Be("""[["prnNumber","prnStatus"],["A","ACCEPTED"]]""");
+    }
+
+    private static async IAsyncEnumerable<object[]> ExampleRows()
+    {
+        await Task.Yield();
+        yield return ["prnNumber", "prnStatus"];
+        yield return ["A", "ACCEPTED"];
+    }
+
     private static HttpRequestMessage Search(string query) =>
         new(HttpMethod.Get, $"api/v1/prn/search{query}")
         {

@@ -320,6 +320,59 @@ public class Repository(
         };
     }
 
+    // One ordered, organisation-scoped query. The header and each row are JSON arrays.
+    public async IAsyncEnumerable<object?[]> ExportPrns(Guid orgId, int year, string[] fields, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var assignedYear = year.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var notes = GetAllPrnsForOrganisation(orgId)
+            .Where(p => p.ObligationYear == assignedYear)
+            .OrderByDescending(p => p.IssueDate).ThenBy(p => p.PrnNumber).ThenBy(p => p.Id)
+            .Select(p => new
+            {
+                p.OrganisationId,
+                p.ObligationYear,
+                p.PrnNumber,
+                p.IsExport,
+                p.PrnStatusId,
+                p.IssuedByOrg,
+                p.OrganisationName,
+                p.AccreditationNumber,
+                p.IssueDate,
+                p.DecemberWaste,
+                p.MaterialName,
+                p.ProcessToBeUsed,
+                p.TonnageValue,
+                p.StatusUpdatedOn,
+                p.LastUpdatedDate,
+                p.IssuerNotes,
+            });
+
+        yield return fields;
+        await foreach (var note in notes.AsAsyncEnumerable().WithCancellation(cancellationToken))
+        {
+            yield return fields.Select<string, object?>(field => field switch
+            {
+                "organisationId" => note.OrganisationId,
+                "obligationYear" => note.ObligationYear,
+                "prnNumber" => note.PrnNumber,
+                "isExport" => note.IsExport,
+                "prnStatus" => ((EprnStatus)note.PrnStatusId).ToString(),
+                "issuedByOrg" => note.IssuedByOrg,
+                "organisationName" => note.OrganisationName,
+                "accreditationNumber" => note.AccreditationNumber,
+                "issueDate" => note.IssueDate,
+                "decemberWaste" => note.DecemberWaste,
+                "materialName" => note.MaterialName,
+                "processToBeUsed" => note.ProcessToBeUsed,
+                "tonnageValue" => note.TonnageValue,
+                "statusUpdatedOn" => note.StatusUpdatedOn,
+                "lastUpdatedDate" => note.LastUpdatedDate,
+                "issuerNotes" => note.IssuerNotes,
+                _ => throw new ArgumentOutOfRangeException(nameof(fields)),
+            }).ToArray();
+        }
+    }
+
     public async Task<PaginatedResponseDto<PrnDto>> GetSearchPrnsForOrganisation(
         Guid orgId,
         PaginatedRequestDto request

@@ -74,6 +74,9 @@ public class PrnService(
         return await repository.GetModifiedPrnsbyDate(fromDate, toDate);
     }
 
+    public IAsyncEnumerable<object[]> ExportPrns(Guid orgId, int year, string[] fields, CancellationToken cancellationToken) =>
+        repository.ExportPrns(orgId, year, fields, cancellationToken);
+
     public async Task<PaginatedResponseDto<PrnDto>> GetSearchPrnsForOrganisation(
         Guid orgId,
         PaginatedRequestDto request

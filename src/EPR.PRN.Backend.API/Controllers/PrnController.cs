@@ -71,6 +71,26 @@ public class PrnController(
         return Ok(prn);
     }
 
+    [HttpGet("export")]
+    [ProducesResponseType(typeof(object[][]), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public IActionResult ExportPrns(
+        [FromHeader(Name = "X-EPR-ORGANISATION")] Guid? orgId,
+        [FromQuery] int obligationYear,
+        [FromQuery] string? fields)
+    {
+        if (orgId is null || orgId == Guid.Empty)
+            return Unauthorized();
+
+        var columns = fields?.Split(',') ?? [];
+        if (obligationYear is < PaginatedRequestDto.MinimumAcceptableIntoYear or > PaginatedRequestDto.MaximumAcceptableIntoYear
+            || !PrnExport.Valid(columns))
+            return BadRequest();
+
+        return Ok(prnService.ExportPrns(orgId.Value, obligationYear, columns, HttpContext.RequestAborted));
+    }
+
     [HttpGet("search/{page?}/{search?}/{filterBy?}/{sortBy?}")]
     [ProducesResponseType(typeof(PaginatedResponseDto<PrnDto>), 200)]
     [ProducesResponseType(400)]
