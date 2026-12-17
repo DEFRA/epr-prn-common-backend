@@ -44,8 +44,9 @@ public class CdpCalculationsController(
         var typeId = await submitterTypes.GetSubmitterTypeIdByTypeName(type);
         var calculation = new CdpCalculation(request.SubmitterId, typeId, request.ObligationYear,
             request.CalculatedOn.UtcDateTime, lines);
-        var cutover = configuration.GetValue("PrnObligationCalculation:CdpMainTableFromUtc", new DateOnly(2027, 2, 1));
-        var writeToMaster = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime) >= cutover;
+        var cutover = configuration.GetValue("PrnObligationCalculation:CdpCutoverUtc",
+            new DateTimeOffset(2027, 2, 1, 0, 0, 0, TimeSpan.Zero));
+        var writeToMaster = timeProvider.GetUtcNow() >= cutover;
         await calculations.SaveAsync(calculation, writeToMaster, cancellationToken);
         return NoContent();
     }

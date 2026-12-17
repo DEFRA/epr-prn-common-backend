@@ -4,6 +4,7 @@ using EPR.PRN.Backend.API.UnitTests.Helpers;
 using EPR.PRN.Backend.API.Dto;
 using EPR.PRN.Backend.Data;
 using EPR.PRN.Backend.Data.DataModels;
+using EPR.PRN.Backend.Data.Interfaces;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -63,13 +64,14 @@ public class CdpCalculationsControllerTests
         var earlier = request with { CalculatedOn = request.CalculatedOn.AddDays(-1) };
         await Post(otherClient, request with { CalculatedOn = request.CalculatedOn.AddDays(1) });
         await Post(client, earlier);
+        var originalIds = Rows(master).Select(x => x.Id).ToArray();
         await Post(client, earlier with { ObligationYear = 2025 });
         await Post(client, earlier with { SubmitterId = Guid.NewGuid() });
         await Post(client, request);
 
         var rows = Rows(master);
         Assert.AreEqual(12, rows.Count);
-        Assert.AreEqual(3, rows.Count(x => x.IsDeleted));
+        CollectionAssert.AreEquivalent(originalIds, rows.Where(x => x.IsDeleted).Select(x => x.Id).ToArray());
         Assert.IsTrue(rows.Where(x => x.IsDeleted).All(x => x.SubmitterId == request.SubmitterId &&
             x.Year == 2026 && x.CalculatedOn == earlier.CalculatedOn.UtcDateTime));
         var current = rows.Where(x => !x.IsDeleted && x.Year == 2026 && x.SubmitterId == request.SubmitterId).ToList();
@@ -153,12 +155,83 @@ public class CdpCalculationsControllerTests
     }
 
     [TestMethod]
+    public async Task BeforeCutoverExistingWriterAndReadersContinueUsingMainTable()
+    {
+        using var client = CreateClient(false);
+        using var scope = factory.Services.CreateScope();
+        var existing = scope.ServiceProvider.GetRequiredService<IObligationCalculationRepository>();
+        var original = ExistingRow(request.CalculatedOn.UtcDateTime.AddMinutes(-1), 10);
+        await existing.UpsertObligationCalculationsForSubmitterYearAsync(request.SubmitterId, request.ObligationYear, [original]);
+
+        await Post(client, request);
+        var current = await existing.GetCalculationRecords(request.SubmitterId, request.ObligationYear);
+        Assert.AreEqual(original.Id, current.Single().Id);
+
+        var replacement = ExistingRow(request.CalculatedOn.UtcDateTime.AddMinutes(1), 20);
+        await existing.UpsertObligationCalculationsForSubmitterYearAsync(request.SubmitterId, request.ObligationYear, [replacement]);
+        await Post(client, request with { CalculatedOn = request.CalculatedOn.AddMinutes(2) });
+
+        current = await existing.GetObligationCalculationBySubmitterIdAndYear(request.SubmitterId, request.ObligationYear);
+        Assert.AreEqual(replacement.Id, current.Single().Id);
+        Assert.AreEqual(2, Rows(true).Count);
+        Assert.IsTrue(Rows(true).Single(x => x.Id == original.Id).IsDeleted);
+        Assert.AreEqual(3, Rows(false).Count(x => x.IsDeleted));
+        Assert.AreEqual(3, Rows(false).Count(x => !x.IsDeleted));
+    }
+
+    [TestMethod]
+    public async Task AfterCutoverUsesLatestExistingMaterialTimeAndRetainsOriginalRows()
+    {
+        using var client = CreateClient(true);
+        using var scope = factory.Services.CreateScope();
+        var existing = scope.ServiceProvider.GetRequiredService<IObligationCalculationRepository>();
+        // The existing strategies timestamp their materials independently.
+        var plastic = ExistingRow(request.CalculatedOn.UtcDateTime.AddSeconds(-1), 10);
+        var glass = ExistingRow(request.CalculatedOn.UtcDateTime.AddSeconds(1), 20);
+        glass.MaterialId = 6;
+        await existing.UpsertObligationCalculationsForSubmitterYearAsync(request.SubmitterId, request.ObligationYear, [plastic, glass]);
+
+        await Post(client, request);
+        Assert.AreEqual(2, Rows(true).Count);
+        Assert.IsFalse(Rows(true).Any(x => x.IsDeleted));
+
+        await Post(client, request with { CalculatedOn = request.CalculatedOn.AddMinutes(1) });
+        var rows = Rows(true);
+        Assert.AreEqual(5, rows.Count);
+        foreach (var original in new[] { plastic, glass })
+        {
+            var retained = rows.Single(x => x.Id == original.Id);
+            Assert.IsTrue(retained.IsDeleted);
+            Assert.AreEqual(original.CalculatedOn, retained.CalculatedOn);
+            Assert.AreEqual(original.MaterialObligationValue, retained.MaterialObligationValue);
+        }
+
+        var current = await existing.GetCalculationRecords(request.SubmitterId, request.ObligationYear);
+        Assert.AreEqual(3, current.Count);
+        Assert.IsTrue(current.All(x => x.CalculatedOn == request.CalculatedOn.UtcDateTime.AddMinutes(1)));
+        Assert.AreEqual(0, Rows(false).Count);
+    }
+
+    private ObligationCalculation ExistingRow(DateTime calculatedOn, int obligation) => new()
+    {
+        SubmitterId = request.SubmitterId,
+        SubmitterTypeId = 1,
+        Year = request.ObligationYear,
+        OrganisationId = request.Producers[0].OrganisationId,
+        MaterialId = 1,
+        Tonnage = 100,
+        MaterialObligationValue = obligation,
+        CalculatedOn = calculatedOn
+    };
+
+    [TestMethod]
     [DataRow("2027-01-31T23:59:59Z", null, false)]
     [DataRow("2027-02-01T00:00:00Z", null, true)]
     [DataRow("2027-02-02T12:00:00Z", null, true)]
-    [DataRow("2027-02-01T00:00:00Z", "2027-03-01", false)]
-    [DataRow("2027-01-01T00:00:00Z", "2027-01-01", true)]
-    public async Task RoutesByUtcDateOfWrite(string now, string cutover, bool master)
+    [DataRow("2027-02-01T00:00:00Z", "2027-02-01T12:30:00Z", false)]
+    [DataRow("2027-01-01T12:29:59Z", "2027-01-01T12:30:00Z", false)]
+    [DataRow("2027-01-01T12:30:00Z", "2027-01-01T12:30:00Z", true)]
+    public async Task RoutesByUtcTimeOfWrite(string now, string cutover, bool master)
     {
         using var client = CreateClient(DateTimeOffset.Parse(now), cutover);
         await Post(client, request);
@@ -178,7 +251,7 @@ public class CdpCalculationsControllerTests
             {
                 builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string>
                 {
-                    ["PrnObligationCalculation:CdpMainTableFromUtc"] = cutover
+                    ["PrnObligationCalculation:CdpCutoverUtc"] = cutover
                 }));
             }
         }).CreateClient();
