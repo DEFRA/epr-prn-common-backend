@@ -1,7 +1,9 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using AutoFixture;
 using EPR.PRN.Backend.API.Common.Enums;
+using EPR.PRN.Backend.API.Common.Dto;
 using EPR.PRN.Backend.API.Repositories;
+using EPR.PRN.Backend.API.Dto;
 using EPR.PRN.Backend.Data;
 using EPR.PRN.Backend.Data.DataModels;
 using AwesomeAssertions;
@@ -46,6 +48,79 @@ public class RepositoryTests
             _mockLogger.Object,
             _configurationMock.Object
         );
+    }
+
+    [TestMethod]
+    public async Task ExportSqlOnlySelectsRequestedColumnsAndSortsBeforeStreaming()
+    {
+        await using var context = new EprContext(_contextOptions);
+        var query = PrnExport.Project(context.Prn, ["accreditationYear"], "issueDate[desc],prnNumber[asc]");
+        var sql = query.ToQueryString();
+        var select = sql[..sql.IndexOf("FROM", StringComparison.Ordinal)];
+
+        select.Should().Contain("AccreditationYear").And.NotContain("IssueDate").And.NotContain("PrnNumber")
+            .And.NotContain("IssuerNotes").And.NotContain("Signature");
+        sql.Should().Match("*ORDER BY *IssueDate* DESC,*PrnNumber*,*Id*");
+    }
+
+    [TestMethod]
+    public async Task SearchExactObligationYear_ExecutesBeforeDatabasePaging()
+    {
+        var data = _fixture.CreateMany<Eprn>(3).ToList();
+        var orgId = Guid.NewGuid();
+        for (var i = 0; i < data.Count; i++)
+        {
+            data[i].OrganisationId = orgId;
+            data[i].PrnStatusId = (int)EprnStatus.ACCEPTED;
+            data[i].ObligationYear = i == 0 ? "2026" : "2025";
+        }
+        await using var context = new EprContext(_contextOptions);
+        await context.Database.EnsureCreatedAsync();
+        context.AddRange(data);
+        await context.SaveChangesAsync();
+        var repo = new Repository(context, _mockLogger.Object, _configurationMock.Object);
+        var result = await repo.GetSearchPrnsForOrganisation(orgId,
+            new PaginatedRequestDto { ObligationYear = 2025, Page = 2, PageSize = 1 });
+        result.TotalItems.Should().Be(2);
+        result.Items.Should().ContainSingle().Which.ObligationYear.Should().Be("2025");
+    }
+
+    [TestMethod]
+    public async Task SearchWithoutTypeAhead_PreservesPageAndTotal()
+    {
+        var data = _fixture.CreateMany<Eprn>(3).ToList();
+        var orgId = Guid.NewGuid();
+        foreach (var item in data)
+        {
+            item.OrganisationId = orgId;
+            item.PrnStatusId = (int)EprnStatus.ACCEPTED;
+        }
+        await using var context = new EprContext(_contextOptions);
+        await context.Database.EnsureCreatedAsync();
+        context.AddRange(data);
+        await context.SaveChangesAsync();
+        var repository = new Repository(context, _mockLogger.Object, _configurationMock.Object);
+
+        var withSuggestions = await repository.GetSearchPrnsForOrganisation(
+            orgId,
+            new PaginatedRequestDto { Page = 2, PageSize = 1 }
+        );
+        var withoutSuggestions = await repository.GetSearchPrnsForOrganisation(
+            orgId,
+            new PaginatedRequestDto
+            {
+                Page = 2,
+                PageSize = 1,
+                IncludeTypeAhead = false,
+            }
+        );
+
+        withSuggestions.TypeAhead.Should().NotBeEmpty();
+        withoutSuggestions.TypeAhead.Should().BeEmpty();
+        withoutSuggestions.Items.Should().BeEquivalentTo(withSuggestions.Items);
+        withoutSuggestions.TotalItems.Should().Be(3);
+        withoutSuggestions.CurrentPage.Should().Be(2);
+        withoutSuggestions.PageSize.Should().Be(1);
     }
 
     [TestMethod]
@@ -362,7 +437,7 @@ public class RepositoryTests
         var toDate = new DateTime(2024, 11, 24, 0, 0, 0, DateTimeKind.Local);
 
         // Create the Eprn entities
-        var prnData = _fixture.CreateMany<Eprn>().ToList();
+        var prnData = _fixture.CreateMany<Eprn>(2).ToList();
         prnData[0].PrnStatusId = 1;
         prnData[0].Id = 1;
         prnData[0].PrnNumber = "PRN001";

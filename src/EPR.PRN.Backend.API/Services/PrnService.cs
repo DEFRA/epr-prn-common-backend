@@ -74,6 +74,9 @@ public class PrnService(
         return await repository.GetModifiedPrnsbyDate(fromDate, toDate);
     }
 
+    public IAsyncEnumerable<object[]> ExportPrns(Guid orgId, int year, string[] fields, string sort, CancellationToken cancellationToken) =>
+        repository.ExportPrns(orgId, year, fields, sort, cancellationToken);
+
     public async Task<PaginatedResponseDto<PrnDto>> GetSearchPrnsForOrganisation(
         Guid orgId,
         PaginatedRequestDto request
@@ -87,9 +90,11 @@ public class PrnService(
         );
         var prns = await repository.GetSearchPrnsForOrganisation(orgId, request);
         logger.LogInformation(
-            "{Logprefix}: PrnService - GetSearchPrnsForOrganisation: Prns fetched {Prns}",
+            "{Logprefix}: PrnService - GetSearchPrnsForOrganisation: returned {ReturnedCount} of {TotalItems} PRNs on page {Page}",
             logPrefix,
-            JsonConvert.SerializeObject(prns)
+            prns.Items?.Count ?? 0,
+            prns.TotalItems,
+            prns.CurrentPage
         );
 
         return prns;
