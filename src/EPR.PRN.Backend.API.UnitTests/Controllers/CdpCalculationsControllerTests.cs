@@ -106,17 +106,35 @@ public class CdpCalculationsControllerTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task RejectsRequestsWithoutRowsAndPreservesCurrentCalculations(bool master)
+    public async Task RejectsProducersWithoutMaterialsAndPreservesCurrentCalculations(bool master)
     {
         using var client = CreateClient(master);
         await Post(client, request);
         var later = request with { CalculatedOn = request.CalculatedOn.AddHours(1) };
 
-        await Post(client, later with { Producers = [] }, HttpStatusCode.BadRequest);
         await Post(client, later with { Producers = [new(Guid.NewGuid(), [])] }, HttpStatusCode.BadRequest);
 
         Assert.AreEqual(3, Rows(master).Count);
         Assert.IsTrue(Rows(master).All(x => !x.IsDeleted && x.CalculatedOn == request.CalculatedOn.UtcDateTime));
+        Assert.AreEqual(0, Rows(!master).Count);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task EmptyProducersLeavesNoCurrentRows(bool master)
+    {
+        using var client = CreateClient(master);
+        await Post(client, request);
+        var originalIds = Rows(master).Select(x => x.Id).ToArray();
+
+        await Post(client, request with { CalculatedOn = request.CalculatedOn.AddMinutes(-1), Producers = [] });
+        Assert.IsFalse(Rows(master).Any(x => x.IsDeleted));
+
+        await Post(client, request with { CalculatedOn = request.CalculatedOn.AddHours(1), Producers = [] });
+        var rows = Rows(master);
+        CollectionAssert.AreEquivalent(originalIds, rows.Select(x => x.Id).ToArray());
+        Assert.IsTrue(rows.All(x => x.IsDeleted));
         Assert.AreEqual(0, Rows(!master).Count);
     }
 
