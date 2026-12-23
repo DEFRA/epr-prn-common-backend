@@ -6077,3 +6077,69 @@ GO
 
 COMMIT;
 GO
+
+BEGIN TRANSACTION;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261216174135_AddObligationCalculationsShadow'
+)
+BEGIN
+    CREATE TABLE [ObligationCalculationsShadow] (
+        [Id] int NOT NULL IDENTITY,
+        [OrganisationId] uniqueidentifier NOT NULL,
+        [MaterialId] int NOT NULL,
+        [MaterialObligationValue] int NOT NULL,
+        [Year] int NOT NULL,
+        [CalculatedOn] datetime2 NOT NULL,
+        [Tonnage] int NOT NULL,
+        [SubmitterId] uniqueidentifier NOT NULL,
+        [SubmitterTypeId] int NOT NULL,
+        [IsDeleted] bit NOT NULL,
+        CONSTRAINT [PK_ObligationCalculationsShadow] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_ObligationCalculationsShadow_Material_MaterialId] FOREIGN KEY ([MaterialId]) REFERENCES [Material] ([Id]),
+        CONSTRAINT [FK_ObligationCalculationsShadow_ObligationCalculationOrganisationSubmitterType_SubmitterTypeId] FOREIGN KEY ([SubmitterTypeId]) REFERENCES [ObligationCalculationOrganisationSubmitterType] ([Id])
+    );
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261216174135_AddObligationCalculationsShadow'
+)
+BEGIN
+    CREATE INDEX [IX_ObligationCalculationsShadow_MaterialId] ON [ObligationCalculationsShadow] ([MaterialId]);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261216174135_AddObligationCalculationsShadow'
+)
+BEGIN
+    CREATE INDEX [IX_ObligationCalculationsShadow_SubmitterId_Year_CalculatedOn] ON [ObligationCalculationsShadow] ([SubmitterId], [Year], [CalculatedOn]);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261216174135_AddObligationCalculationsShadow'
+)
+BEGIN
+    CREATE INDEX [IX_ObligationCalculationsShadow_SubmitterTypeId] ON [ObligationCalculationsShadow] ([SubmitterTypeId]);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261216174135_AddObligationCalculationsShadow'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261216174135_AddObligationCalculationsShadow', N'8.0.28');
+END;
+GO
+
+COMMIT;
+GO
