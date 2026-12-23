@@ -22,9 +22,9 @@ public class CdpCalculationsController(
     public async Task<IActionResult> Save(CdpCalculationRequest request, CancellationToken cancellationToken)
     {
         if (request.SubmitterId == Guid.Empty || request.ObligationYear <= 0 ||
-            request.CalculatedOn == default || request.Producers is null)
+            request.CalculatedOn == default || request.Producers is not { Count: > 0 })
         {
-            return BadRequest("Submitter ID, obligation year, calculated-on time and producers are required.");
+            return BadRequest("Submitter ID, obligation year, calculated-on time and at least one producer are required.");
         }
 
         if (!Enum.GetNames<SubmitterType>().Contains(request.SubmitterType, StringComparer.OrdinalIgnoreCase))
