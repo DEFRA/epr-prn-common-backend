@@ -320,6 +320,24 @@ public class Repository(
         };
     }
 
+    // One ordered, organisation-scoped query. The header and each row are JSON arrays.
+    public async IAsyncEnumerable<object?[]> ExportPrns(Guid orgId, int year, string[] fields, string? sort, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var assignedYear = year.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var notes = GetAllPrnsForOrganisation(orgId).Where(p => p.ObligationYear == assignedYear);
+        var projection = PrnExport.Project(notes, fields, sort);
+        var statusIndex = Array.IndexOf(fields, "prnStatus");
+
+        yield return fields;
+        await foreach (var row in projection.AsAsyncEnumerable().WithCancellation(cancellationToken))
+        {
+            if (statusIndex >= 0)
+                row[statusIndex] = ((EprnStatus)(int)row[statusIndex]!).ToString();
+
+            yield return row;
+        }
+    }
+
     public async Task<PaginatedResponseDto<PrnDto>> GetSearchPrnsForOrganisation(
         Guid orgId,
         PaginatedRequestDto request
@@ -332,6 +350,12 @@ public class Repository(
             JsonConvert.SerializeObject(request)
         );
         var prns = GetAllPrnsForOrganisation(orgId);
+        if (request.ObligationYear is { } obligationYear)
+        {
+            var assignedYear = obligationYear.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            prns = prns.Where(prn => prn.ObligationYear == assignedYear);
+        }
+
         logger.LogInformation(
             "{Logprefix}: Repository - GetSearchPrnsForOrganisation: GetAllPrnsForOrganisation query prepared for Organisation: {OrgId}",
             logPrefix,
@@ -344,7 +368,9 @@ public class Repository(
         var issuedByOrgs = prns.Select(prn => prn.IssuedByOrg)
             .OrderBy(issuedByOrg => issuedByOrg)
             .Distinct();
-        var typeAhead = prnNumbers.Concat(issuedByOrgs).ToListAsync().Result;
+        var typeAhead = request.IncludeTypeAhead
+            ? await prnNumbers.Concat(issuedByOrgs).ToListAsync()
+            : [];
 
         // Return empty response if no results
         if (!await prns.AnyAsync())
@@ -443,9 +469,11 @@ public class Repository(
         };
 
         logger.LogInformation(
-            "{Logprefix}: Repository - GetSearchPrnsForOrganisation: returning: {DtoObject}",
+            "{Logprefix}: Repository - GetSearchPrnsForOrganisation: returned {ReturnedCount} of {TotalItems} PRNs on page {Page}",
             logPrefix,
-            JsonConvert.SerializeObject(dtoObject)
+            dtoObject.Items?.Count ?? 0,
+            dtoObject.TotalItems,
+            dtoObject.CurrentPage
         );
         return dtoObject;
     }

@@ -71,6 +71,27 @@ public class PrnController(
         return Ok(prn);
     }
 
+    [HttpGet("export")]
+    [ProducesResponseType(typeof(object[][]), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public IActionResult ExportPrns(
+        [FromHeader(Name = "X-EPR-ORGANISATION")] Guid? orgId,
+        [FromQuery] int obligationYear,
+        [FromQuery] string? fields,
+        [FromQuery] string? sort)
+    {
+        if (orgId is null || orgId == Guid.Empty)
+            return Unauthorized();
+
+        var columns = fields?.Split(',') ?? [];
+        if (obligationYear is < PaginatedRequestDto.MinimumAcceptableIntoYear or > PaginatedRequestDto.MaximumAcceptableIntoYear
+            || !PrnExport.Valid(columns, sort))
+            return BadRequest();
+
+        return Ok(prnService.ExportPrns(orgId.Value, obligationYear, columns, sort, HttpContext.RequestAborted));
+    }
+
     [HttpGet("search/{page?}/{search?}/{filterBy?}/{sortBy?}")]
     [ProducesResponseType(typeof(PaginatedResponseDto<PrnDto>), 200)]
     [ProducesResponseType(400)]
@@ -107,9 +128,11 @@ public class PrnController(
 
         var result = await prnService.GetSearchPrnsForOrganisation(orgId, request);
         logger.LogInformation(
-            "{Logprefix}: PrnController - GetSearchPrns: Prns returned {Prns}",
+            "{Logprefix}: PrnController - GetSearchPrns: returned {ReturnedCount} of {TotalItems} PRNs on page {Page}",
             logPrefix,
-            JsonConvert.SerializeObject(result)
+            result.Items?.Count ?? 0,
+            result.TotalItems,
+            result.CurrentPage
         );
 
         return Ok(result);

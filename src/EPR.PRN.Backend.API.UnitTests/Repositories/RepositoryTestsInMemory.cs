@@ -692,6 +692,118 @@ public class RepositoryTestsInMemory
         count.Should().Be(list.TotalItems);
     }
 
+    [TestMethod]
+    public async Task GetSearchPrnsForOrganisation_WithObligationYear_FiltersBeforePagingAndKeepsAllStatuses()
+    {
+        var orgId = Guid.NewGuid();
+        var accepted = CreateAwaitingEprn(orgId, "ACCEPTED-2026", 2026, false);
+        accepted.PrnStatusId = (int)EprnStatus.ACCEPTED;
+        var rejected = CreateAwaitingEprn(orgId, "REJECTED-2026", 2026, true);
+        rejected.PrnStatusId = (int)EprnStatus.REJECTED;
+        var decemberWaste = CreateAwaitingEprn(orgId, "DECEMBER-2027", 2027, true);
+        decemberWaste.IssueDate = new DateTime(2026, 12, 15, 0, 0, 0, DateTimeKind.Utc);
+        _context.Prn.AddRange(
+            accepted,
+            rejected,
+            CreateAwaitingEprn(orgId, "AWAITING-2026", 2026, false),
+            CreateAwaitingEprn(orgId, "PREVIOUS-2025", 2025, false),
+            decemberWaste
+        );
+        await _context.SaveChangesAsync();
+        var first = await _repository.GetSearchPrnsForOrganisation(orgId,
+            new PaginatedRequestDto { ObligationYear = 2026, Page = 1, PageSize = 2 });
+        var second = await _repository.GetSearchPrnsForOrganisation(orgId,
+            new PaginatedRequestDto { ObligationYear = 2026, Page = 2, PageSize = 2 });
+        first.TotalItems.Should().Be(3);
+        second.TotalItems.Should().Be(3);
+        first.Items.Should().HaveCount(2);
+        second.Items.Should().ContainSingle();
+        first.Items.Concat(second.Items).Select(prn => prn.PrnNumber)
+            .Should().BeEquivalentTo("ACCEPTED-2026", "REJECTED-2026", "AWAITING-2026");
+        first.TypeAhead.Should().NotContain("DECEMBER-2027");
+        var unfiltered = await _repository.GetSearchPrnsForOrganisation(orgId,
+            new PaginatedRequestDto { PageSize = 10 });
+        unfiltered.TotalItems.Should().Be(5);
+    }
+
+    [TestMethod]
+    public async Task ExportStreamsOnlyAssignedNotesForTheOrganisationInRequestedFieldOrder()
+    {
+        var org = Guid.NewGuid();
+        _context.Prn.AddRange(
+            CreateAwaitingEprn(org, "B", 2026, false),
+            CreateAwaitingEprn(org, "A", 2026, false),
+            CreateAwaitingEprn(org, "DEC", 2027, true),
+            CreateAwaitingEprn(Guid.NewGuid(), "OTHER", 2026, false)
+        );
+        await _context.SaveChangesAsync();
+        foreach (var note in _context.Prn.Where(n => n.OrganisationId == org))
+            note.IssueDate = DateTime.UnixEpoch;
+        await _context.SaveChangesAsync();
+        string[] fields = ["prnStatus", "prnNumber", "organisationId"];
+        var rows = new List<object[]>();
+        await foreach (var row in _repository.ExportPrns(org, 2026, fields, null, CancellationToken.None))
+            rows.Add(row);
+
+        rows.Should().HaveCount(3);
+        rows[0].Should().Equal(fields);
+        rows[1].Should().Equal("AWAITINGACCEPTANCE", "A", org);
+        rows[2].Should().Equal("AWAITINGACCEPTANCE", "B", org);
+    }
+
+    [TestMethod]
+    public async Task ExportSortsByUnselectedFieldsAndProjectsOnlyRequestedValues()
+    {
+        var org = Guid.NewGuid();
+        var a = CreateAwaitingEprn(org, "A", 2026, false);
+        var b = CreateAwaitingEprn(org, "B", 2026, false);
+        a.TonnageValue = b.TonnageValue = 10;
+        _context.Prn.AddRange(a, b);
+        await _context.SaveChangesAsync();
+        var rows = new List<object[]>();
+        await foreach (var row in _repository.ExportPrns(org, 2026, ["externalId"], "tonnageValue[asc],prnNumber[desc]", CancellationToken.None))
+            rows.Add(row);
+        rows[1].Should().Equal(b.ExternalId);
+        rows[2].Should().Equal(a.ExternalId);
+    }
+
+    [TestMethod]
+    [DataRow("IssueDate[desc]")]
+    [DataRow("issueDate[desc],issueDate[asc]")]
+    [DataRow("issueDate[DESC]")]
+    [DataRow("issueDate")]
+    [DataRow("signature[asc]")]
+    public void ExportRejectsUnsupportedSort(string sort) => PrnExport.Valid(["prnNumber"], sort).Should().BeFalse();
+
+    [TestMethod]
+    public async Task ExportReturnsOnlyTheHeaderForAnEmptyYear()
+    {
+        string[] fields = ["prnNumber"];
+        var rows = new List<object[]>();
+        await foreach (var row in _repository.ExportPrns(Guid.NewGuid(), 2026, fields, null, CancellationToken.None))
+            rows.Add(row);
+        rows.Should().ContainSingle().Which.Should().Equal(fields);
+    }
+
+    [TestMethod]
+    public async Task ExportReturnsTypedValuesAndNullsForAllSupportedFields()
+    {
+        var org = Guid.NewGuid();
+        var note = CreateAwaitingEprn(org, "PRN", 2026, true);
+        _context.Prn.Add(note);
+        await _context.SaveChangesAsync();
+        string[] fields = ["organisationId", "obligationYear", "prnNumber", "isExport", "prnStatus", "issuedByOrg",
+            "organisationName", "accreditationNumber", "issueDate", "decemberWaste", "materialName", "processToBeUsed",
+            "tonnageValue", "statusUpdatedOn", "lastUpdatedDate", "issuerNotes"];
+        PrnExport.Valid(fields).Should().BeTrue();
+        var rows = new List<object[]>();
+        await foreach (var row in _repository.ExportPrns(org, 2026, fields, null, CancellationToken.None))
+            rows.Add(row);
+        rows[1].Should().Equal(org, "2026", "PRN", note.IsExport, "AWAITINGACCEPTANCE", note.IssuedByOrg,
+            note.OrganisationName, note.AccreditationNumber, note.IssueDate, true, note.MaterialName, note.ProcessToBeUsed,
+            note.TonnageValue, note.StatusUpdatedOn, note.LastUpdatedDate, note.IssuerNotes);
+    }
+
     private static Eprn CreateAwaitingEprn(Guid orgId, string prnNumber, int obligationYear, bool decemberWaste)
     {
         var eprn = CreateEprn(
